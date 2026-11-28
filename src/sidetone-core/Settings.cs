@@ -144,6 +144,8 @@ namespace Sidetone.Core
         public bool? Notifications { get; set; }
         /// <summary>Play a chime when a system connects or drops (null means yes).</summary>
         public bool? ConnectionChimes { get; set; }
+        /// <summary>The connection chimes' level in dB (0, or null, is the original level; one of DispatchConsole.ChimeLevels).</summary>
+        public int? ChimeLevelDb { get; set; }
         /// <summary>Seconds between channel marker beeps (5 to 600); null is a minute.</summary>
         public int? MarkerSeconds { get; set; }
         /// <summary>The operator's tone presets (both consoles).</summary>

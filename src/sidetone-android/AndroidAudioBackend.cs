@@ -110,6 +110,19 @@ namespace Sidetone.Droid
         private readonly AudioTrack track;
         private readonly object sync = new object();
         private bool playing, disposed, failed;
+        private long drainedAt;     // Stopwatch time when the audio written so far has all played
+
+        /// <summary>Silence put before a sound that starts on a track that ran dry.</summary>
+        internal const int WakeSamples = AndroidAudioBackend.Rate * 150 / 1000;
+
+        /// <summary>
+        /// How many samples of silence go before a write: WakeSamples once the track has been quiet a while, else none. Android disables
+        /// a track after an underrun and restarts it on the next write ("restartIfDisabled"), and the speaker path wakes with
+        /// it, which swallowed the start of a short sound: the 50 ms talk permit tone with a Zebra's PTT key, where the screen
+        /// gave the audio no reason to be awake. Only after a second of quiet: a late frame in a call isn't padded, so a
+        /// choppy call doesn't build up delay.
+        /// </summary>
+        internal static int SilenceBefore(long now, long drainedAt) => now - drainedAt >= System.Diagnostics.Stopwatch.Frequency ? WakeSamples : 0;
 
         public event Action<string> Failed;
 
@@ -148,6 +161,11 @@ namespace Sidetone.Droid
                         track.Play();
                         playing = true;
                     }
+                    long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                    int wake = SilenceBefore(now, drainedAt);
+                    if (wake > 0)
+                        track.Write(new short[wake], 0, wake, WriteMode.Blocking);
+                    drainedAt = Math.Max(drainedAt, now) + (wake + (long)samples.Length) * System.Diagnostics.Stopwatch.Frequency / AndroidAudioBackend.Rate;
                     int written = track.Write(samples, 0, samples.Length, WriteMode.Blocking);
                     if (written < 0)
                         Fail($"audio output error {written}");

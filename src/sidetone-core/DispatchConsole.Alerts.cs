@@ -51,9 +51,16 @@ namespace Sidetone.Core
         /// <summary>Connection chimes are played (Settings; on unless turned off).</summary>
         public bool ConnectionChimes => Settings?.ConnectionChimes != false;
 
+        /// <summary>The chime levels Settings offers, in dB (0 is the original level, 20 % of full scale).</summary>
+        public static readonly int[] ChimeLevels = { -18, -9, 0 };
+
+        /// <summary>The chimes' level in dB (Settings; 0 unless chosen).</summary>
+        public int ChimeLevelDb => Settings?.ChimeLevelDb ?? 0;
+
         /// <summary>The connection chime: G5, B5, D6 (a G major chord) rising to connect, the same notes falling for a drop.</summary>
-        public static short[] ChimePcm(bool connected)
+        public static short[] ChimePcm(bool connected, int levelDb = 0)
         {
+            double amplitude = 0.2 * Math.Pow(10, levelDb / 20.0);
             double[] notes = connected ? new[] { 784.0, 988.0, 1175.0 } : new[] { 1175.0, 988.0, 784.0 };
             const int rate = 8000, tone = 800, gap = 240, fade = 48;     // 100 ms notes, 30 ms apart, 6 ms fades
             short[] pcm = new short[notes.Length * tone + (notes.Length - 1) * gap];
@@ -63,7 +70,7 @@ namespace Sidetone.Core
                 for (int i = 0; i < tone; i++)
                 {
                     double envelope = Math.Min(1.0, Math.Min(i, tone - 1 - i) / (double)fade);
-                    pcm[at + i] = (short)Math.Round(Math.Sin(2 * Math.PI * notes[n] * i / rate) * 0.2 * envelope * short.MaxValue);
+                    pcm[at + i] = (short)Math.Round(Math.Sin(2 * Math.PI * notes[n] * i / rate) * amplitude * envelope * short.MaxValue);
                 }
             }
             return pcm;
@@ -148,9 +155,9 @@ namespace Sidetone.Core
             if (!ConnectionChimes)
                 return;
             if (down)
-                PlayLocal("disconnect", ChimePcm(connected: false));
+                PlayLocal("disconnect", ChimePcm(connected: false, ChimeLevelDb));
             else if (up)
-                PlayLocal("connect", ChimePcm(connected: true));
+                PlayLocal("connect", ChimePcm(connected: true, ChimeLevelDb));
         }
 
         /*

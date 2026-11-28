@@ -506,6 +506,12 @@ namespace Sidetone.Gui
             welcome.Children.Add(welcomeText);
             welcome.Children.Add(welcomeActions);
             welcome.Children.Add(welcomeRecentTitle);
+            // the last codeplug's row, built once: ShowWelcome runs on every return to the welcome view, and a control
+            // can't be added to a second parent (0.40.4 crashed going offline a second time)
+            StackPanel recentRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            recentRow.Children.Add(recentTap.Root);
+            recentRow.Children.Add(welcomeRecentDesc);
+            welcomeRecent.Children.Add(recentRow);
             welcome.Children.Add(welcomeRecent);
             welcome.Children.Add(welcomeError);
             welcome.Children.Add(saveLogsTap.Root);
@@ -630,15 +636,10 @@ namespace Sidetone.Gui
             // the last codeplug, if there is one (the app keeps one, not a list)
             string last = appSettings.LastCodeplug;
             welcomeRecentTitle.IsVisible = welcomeRecent.IsVisible = last != null;
-            welcomeRecent.Children.Clear();
             if (last != null)
             {
                 recentTap.Text = Path.GetFileName(last);
                 welcomeRecentDesc.Text = last;
-                StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-                row.Children.Add(recentTap.Root);
-                row.Children.Add(welcomeRecentDesc);
-                welcomeRecent.Children.Add(row);
             }
         }
 
@@ -1037,6 +1038,7 @@ namespace Sidetone.Gui
                 SpaceToggle = appSettings.SpaceToggle,
                 Notifications = appSettings.Notifications != false,
                 ConnectionChimes = appSettings.ConnectionChimes != false,
+                ChimeLevelDb = appSettings.ChimeLevelDb ?? 0,
                 LowCut = appSettings.MicLowCut ?? VoiceProcessing.MicDefault.LowCut,
                 AutoLevel = appSettings.MicAutoLevel ?? VoiceProcessing.MicDefault.AutoLevel,
                 NoiseGate = appSettings.MicNoiseGate ?? VoiceProcessing.MicDefault.NoiseGate,
@@ -1098,6 +1100,7 @@ namespace Sidetone.Gui
                 s.SpaceToggle = v.SpaceToggle;
                 s.Notifications = v.Notifications ? null : false;
                 s.ConnectionChimes = v.ConnectionChimes ? null : false;
+                s.ChimeLevelDb = v.ChimeLevelDb == 0 ? null : v.ChimeLevelDb;
                 s.MarkerSeconds = v.MarkerSeconds == DispatchConsole.DefaultMarkerSeconds ? null : v.MarkerSeconds;
                 VoiceProcessing d = VoiceProcessing.MicDefault;
                 s.MicLowCut = v.LowCut == d.LowCut ? null : v.LowCut;
@@ -1307,6 +1310,9 @@ namespace Sidetone.Gui
 
         /// <summary>The welcome view's Try the demo and the header's Leave demo (self-check hook).</summary>
         internal Tap DemoTap => demoTap;
+        internal Tap RecentTap => recentTap;
+        /// <summary>The connection state the PTT bar shows (self-check hook).</summary>
+        internal LinkState LinkStateShown { get; private set; }
 
         /// <summary>
         /// Shows the demo system from the welcome view (for anyone without a codeplug, and Google Play's reviewers):
@@ -1634,8 +1640,29 @@ namespace Sidetone.Gui
             RefreshNarrow(c, p, tx, tone);
         }
 
+        /// <summary>The connection as the PTT bar shows it: none (demo or nothing to connect), down, part (some systems) or up.</summary>
+        internal enum LinkState { None, Down, Part, Up }
+
+        /// <summary>The PTT bar's connection state and its words (issue #2: a lost connection must be easy to see).</summary>
+        internal static (LinkState State, string Text) ConnectionStatus(bool offline, int connected, int systems)
+        {
+            if (offline || systems == 0)
+                return (LinkState.None, string.Empty);
+            if (connected == systems)
+                return (LinkState.Up, "● Connected");
+            if (connected == 0)
+                return (LinkState.Down, "○ NOT CONNECTED, reconnecting…");
+            return (LinkState.Part, $"○ {connected} OF {systems} SYSTEMS CONNECTED");
+        }
+
         private void RefreshTxBar(DispatchConsole c, Palette p, bool tx, ToneJob tone)
         {
+            // a stripe along the bar's top: green connected, red not, amber for some systems; the bar's own red stays transmitting
+            (LinkState link, string linkText) = ConnectionStatus(offline, c.ConnectedCount, c.Links.Count);
+            txBar.BorderThickness = link == LinkState.None ? new Thickness(0) : new Thickness(0, 4, 0, 0);
+            txBar.BorderBrush = link == LinkState.Up ? p.Rx : link == LinkState.Part ? p.Warn : p.Tx;
+            LinkStateShown = link;
+
             if (tone != null)
             {
                 txBar.Background = p.Tx;
@@ -1661,8 +1688,8 @@ namespace Sidetone.Gui
             ConsoleChannel focus = c.Channels[c.FocusIndex];
             txBar.Background = p.Panel;
             keyHints.Foreground = p.Dim;
-            txText.Foreground = c.MicMuted ? p.Tx : p.Dim;
-            txText.Text = (focus.IsVoice
+            txText.Foreground = c.MicMuted || link == LinkState.Down ? p.Tx : link == LinkState.Part ? p.Warn : p.Dim;
+            txText.Text = (linkText.Length > 0 ? linkText + "   " : string.Empty) + (focus.IsVoice
                 ? $"PTT transmits on {focus.Cfg.Name} ({focus.TxDescription})"
                 : $"{focus.Cfg.Name}: no transmit on {focus.Cfg.Mode}") + (c.MicMuted ? "     MIC MUTED" : string.Empty);
         }

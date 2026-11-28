@@ -8,7 +8,15 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
 
 ## State at hand-off (2026-11-16)
 
-- Version **0.40.4** on `main` (set once, in `src/Directory.Build.props`): the Android app no longer carries
+- Version **0.41.0** on `main` (set once, in `src/Directory.Build.props`): issue #2 and fixes. The PTT bar shows the
+  connection (`ConsoleView.ConnectionStatus`: a 4 px top stripe, green `● Connected`, red `○ NOT CONNECTED, reconnecting…`,
+  amber `○ n OF m SYSTEMS CONNECTED`; none in the demo/offline; the bar's solid red stays transmitting only). Connection
+  chimes have a level (`AppSettings.ChimeLevelDb`, `DispatchConsole.ChimeLevels` -18/-9/0 dB, Settings Off/Low/Medium/High,
+  High = the old level and the default). The welcome view's Recent row is built once (0.40.4 crashed going offline a
+  second time: `recentTap` re-added to a new row). Android: `AndroidOutput` writes 150 ms of silence before a sound after
+  a second of quiet (`SilenceBefore`): logcat showed the track restarting after an underrun at every sound, and the 50 ms
+  talk permit tone was lost with a Zebra TC57x's hardware PTT key (the 10 s countdown beeps were heard, so the key doesn't
+  mute the speaker); untested on the Zebra yet. 0.40.4: the Android app no longer carries
   PortAudioSharp2's desktop `libportaudio.so` (android-x64 inherits linux-x64's NuGet native assets; Play flagged it
   as built with an old NDK); `DropDesktopPortAudio` in the Android csproj removes it, and CI's 16 KB step fails if it
   returns. 0.40.3: a P25 channel with unusable encryption

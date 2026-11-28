@@ -1168,6 +1168,13 @@ B: MSC=10
                     bool mirrored = up.Length == downPcm.Length && up.Length == 3 * 800 + 2 * 240;
                     Check(string.Join(",", chimes) == "connect,disconnect" && dropLogged && mirrored && !ct.ConnectionChimes,
                           $"connection chimes: one when a system connects, the same notes falling when it drops (logged), none once turned off ({string.Join(",", chimes)})");
+                    // the level: 0 dB peaks at 20 % of full scale, -18 dB at about 2.5 %; the setting is read each time
+                    int Peak(short[] pcm) => pcm.Max(v => Math.Abs((int)v));
+                    int loud = Peak(DispatchConsole.ChimePcm(true)), quiet = Peak(DispatchConsole.ChimePcm(true, -18));
+                    ct.Settings.ChimeLevelDb = -9;
+                    Check(Math.Abs(loud - 0.2 * short.MaxValue) < 100 && Math.Abs(quiet - 0.2 * short.MaxValue * Math.Pow(10, -18 / 20.0)) < 20 &&
+                          ct.ChimeLevelDb == -9 && DispatchConsole.ChimeLevels.Contains(0),
+                          $"connection chimes: the level setting scales them (peaks {loud} at 0 dB, {quiet} at -18 dB)");
                     ct.Shutdown();
                 }
                 finally

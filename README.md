@@ -400,7 +400,7 @@ What it has so far:
   - **Channel marker** turns the periodic beep on the focused channel on and off (how often: Settings, **Channel marker**)
   - **Patch…** opens the Patches box (see [Patching](#patching))
   - **Recall…** opens Instant recall (see [Instant recall and recording](#instant-recall-and-recording))
-- a transmit bar, recent calls and the log. Click anywhere on either panel's title row (▾) to fold both down to one line, showing the newest call and the newest log line, so the cards get the room; click anywhere on a folded panel (▸) to open them. Remembered between runs.
+- a transmit bar, recent calls and the log. While logged in to an FNE, a stripe along the top of the transmit bar shows the connection: green and `● Connected` when it's up, red and `○ NOT CONNECTED, reconnecting…` when it's lost, amber when only some of several systems are connected. The demo and the offline view have no stripe, and the bar itself still turns solid red only while transmitting. Click anywhere on either panel's title row (▾) to fold both down to one line, showing the newest call and the newest log line, so the cards get the room; click anywhere on a folded panel (▸) to open them. Remembered between runs.
 - **Auto / Light / Dark** in the top right. Auto follows your desktop's light or dark setting. The choice is remembered. `--theme light|dark|system` sets it from the command line.
 
 ### Settings
@@ -421,7 +421,7 @@ What it has so far:
 | Format | Opus (small files, the default) or WAV for new recordings |
 | Delete after | Keep recordings, or delete them after 7 to 365 days |
 | When paged | Desktop notifications when the console is paged, on or off |
-| Connection chimes | A rising chime when a system connects and the same notes falling when it drops, on or off (on unless turned off). A drop is also logged |
+| Connection chimes | A rising chime when a system connects and the same notes falling when it drops: Off, Low, Medium or High (High unless chosen; Low is 18 dB quieter). A drop is also logged |
 | Key file | A local key file to use, and its unlock state (see [Encryption keys](#encryption-keys)) |
 | Time limit | How long a transmission can last, 5 to 900 seconds (left as it is, the codeplug's `transmitTimeoutSeconds`) |
 | Channel marker | Seconds between the channel marker's beeps, 5 to 600 (a minute unless changed) |

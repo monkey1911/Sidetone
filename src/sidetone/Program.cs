@@ -534,6 +534,17 @@ namespace Sidetone.Gui
             Check(chimesShownOn && chimesOff && chimesShownOff && c.Settings?.ConnectionChimes == null && c.ConnectionChimes,
                   "Settings: connection chimes are on by default, and turn off and on again");
             Press(PhysicalKey.Comma, RawInputModifiers.Control);
+            bool chimeHighFirst = set.IsOpen && set.ChimeLevelDb == 0;
+            set.PressChimeLevel(-18);
+            set.Save();
+            bool chimeLowKept = c.Settings?.ChimeLevelDb == -18 && c.ChimeLevelDb == -18 && c.ConnectionChimes;
+            Press(PhysicalKey.Comma, RawInputModifiers.Control);
+            bool chimeLowShown = set.IsOpen && set.ChimeLevelDb == -18;
+            set.PressChimeLevel(0);
+            set.Save();
+            Check(chimeHighFirst && chimeLowKept && chimeLowShown && c.Settings?.ChimeLevelDb == null && c.ChimeLevelDb == 0,
+                  "Settings: the connection chimes' level is High by default, Low is kept, and High again saves nothing");
+            Press(PhysicalKey.Comma, RawInputModifiers.Control);
             bool defaults = set.Processing == (true, true, false, true, false);
             set.FlipProcessing(2);
             set.FlipProcessing(4);
@@ -925,6 +936,14 @@ namespace Sidetone.Gui
             Check(mouseNow && fingerWaits && tapped && swiped && taken,
                   "touch: a mouse acts on press; a finger only when it lifts having moved less than 10 px, not when it scrolled or the scroll view took it");
 
+            // the PTT bar's connection stripe (issue #2): nothing in the demo; up, down and some systems otherwise
+            Check(w.View.LinkStateShown == ConsoleView.LinkState.None &&
+                  ConsoleView.ConnectionStatus(true, 0, 1).State == ConsoleView.LinkState.None &&
+                  ConsoleView.ConnectionStatus(false, 1, 1) == (ConsoleView.LinkState.Up, "● Connected") &&
+                  ConsoleView.ConnectionStatus(false, 0, 1).Text.StartsWith("○ NOT CONNECTED", StringComparison.Ordinal) &&
+                  ConsoleView.ConnectionStatus(false, 1, 2) == (ConsoleView.LinkState.Part, "○ 1 OF 2 SYSTEMS CONNECTED"),
+                  "PTT bar: no connection stripe in the demo; green connected, red not connected, amber when only some systems are");
+
             // Go offline logs out and keeps the codeplug; Go online logs in again with it
             int channelsBefore = w.View.ActiveConsole?.Channels.Count ?? -1;
             void TapOn(Tap t)
@@ -971,6 +990,34 @@ namespace Sidetone.Gui
                 Check(welcomeFirst && demoShown && nothingSaved && backToWelcome && !File.Exists(demoSettings),
                       "welcome: Try the demo shows the demo system (offline, nothing saved), and Leave demo goes back to the welcome view");
                 ww.Close();
+
+                // a remembered codeplug: the welcome view shown twice in one run (0.40.4 crashed the second time, its
+                // Recent row's button added to a new row while still in the old one)
+                string recentSettings = Path.Combine(demoDir, "recent.json");
+                new AppSettings { LastCodeplug = Path.Combine(demoDir, "remembered.yml") }.Save(recentSettings);
+                MainWindow wr = new MainWindow(new GuiOptions { SettingsFile = recentSettings, NoLog = true, NoSocket = true, NoNotify = true });
+                wr.Show();
+                Dispatcher.UIThread.RunJobs();
+                void TapRecent(Tap t)
+                {
+                    Point at = t.Root.TranslatePoint(new Point(t.Root.Bounds.Width / 2, t.Root.Bounds.Height / 2), wr) ?? new Point(-1, -1);
+                    wr.MouseDown(at, MouseButton.Left);
+                    wr.MouseUp(at, MouseButton.Left);
+                    Dispatcher.UIThread.RunJobs();
+                    wr.UpdateLayout();
+                }
+                bool recentFirst = wr.View.RecentTap.Root.IsEffectivelyVisible && wr.View.RecentTap.Text == "remembered.yml";
+                string secondWelcome = null;
+                try
+                {
+                    TapRecent(wr.View.DemoTap);
+                    TapRecent(wr.View.OfflineTap);      // Leave demo: the welcome view again
+                }
+                catch (Exception ex) { secondWelcome = $"{ex.GetType().Name}: {ex.Message}"; }
+                Check(recentFirst && secondWelcome == null && wr.View.ActiveConsole == null && wr.View.RecentTap.Root.IsEffectivelyVisible,
+                      "welcome: shown a second time with a remembered codeplug, the Recent row is still there (no crash)" +
+                      (secondWelcome != null ? $" [{secondWelcome}]" : string.Empty));
+                wr.Close();
             }
             finally
             {

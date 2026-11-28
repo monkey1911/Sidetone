@@ -96,6 +96,13 @@ namespace Sidetone.Droid
                 return AudioBackend.Current.Name == "Android" && list.Outputs.Count > 0 && !failed;
             });
 
+            Try("audio: a sound after a second or more of quiet gets 150 ms of silence first (the talk permit tone was swallowed); none sooner", () =>
+            {
+                long second = System.Diagnostics.Stopwatch.Frequency, t0 = 1000 * second;
+                return AndroidOutput.SilenceBefore(t0 + second, t0) == AndroidOutput.WakeSamples && AndroidOutput.WakeSamples == 1200 &&
+                       AndroidOutput.SilenceBefore(t0 + second / 2, t0) == 0 && AndroidOutput.SilenceBefore(t0 - second, t0) == 0;
+            });
+
             Try("audio: the microphone opens when it's allowed (refused plainly when not)", () =>
             {
                 if (!AndroidPlatform.Instance.HasMicrophone)
