@@ -876,7 +876,8 @@ namespace Sidetone.Gui
                 Check(wakeByDefault && fakeDevice.AppliedWake == false,
                       "device: waking the screen for incoming calls is on until Settings turns it off, and the platform is told");
                 Check(waiting && learned && !ds.IsOpen && fakeDevice.AppliedKey == 25 && fakeDevice.AppliedName == "KEYCODE_VOLUME_DOWN" &&
-                      SettingsOverlay.KeyLabel("KEYCODE_VOLUME_DOWN", 25) == "Volume down" && SettingsOverlay.KeyLabel("KEYCODE_1015", 1015) == "key 1015",
+                      SettingsOverlay.KeyLabel("KEYCODE_VOLUME_DOWN", 25) == "Volume down" && SettingsOverlay.KeyLabel("KEYCODE_1015", 1015) == "key 1015" &&
+                      SettingsOverlay.KeyLabel("KEYCODE_UNKNOWN", -744) == "Scan code 744",
                       "device: Settings learns a hardware PTT key by pressing it (Volume down), and Save hands it to the platform");
 
                 // recordings: Instant recall's button opens the Recordings box, which hands calls to the share sheet

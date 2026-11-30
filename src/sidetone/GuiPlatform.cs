@@ -14,7 +14,7 @@ namespace Sidetone.Gui
     public interface IGuiPlatform
     {
         /// <summary>
-        /// Waits for the next hardware key and calls back on the UI thread with its key code and name. Only one
+        /// Waits for the next hardware key and calls back on the UI thread with its key code (minus its scan code when it has none) and name. Only one
         /// wait at a time; a new one replaces the old.
         /// </summary>
         void LearnPttKey(Action<int, string> learned);

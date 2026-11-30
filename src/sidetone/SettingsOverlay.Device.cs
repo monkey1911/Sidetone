@@ -126,6 +126,8 @@ namespace Sidetone.Gui
         /// <summary>A key's name as people know it: KEYCODE_VOLUME_DOWN → Volume down.</summary>
         internal static string KeyLabel(string name, int code)
         {
+            if (code < 0)
+                return $"Scan code {-code}";        // a key Android has no key code for
             if (string.IsNullOrWhiteSpace(name))
                 return $"key {code}";
             string n = name.StartsWith("KEYCODE_", StringComparison.Ordinal) ? name.Substring(8) : name;
@@ -141,6 +143,7 @@ namespace Sidetone.Gui
                 return;
             pttKeyText.Text = learning ? "Press the button you want to use for PTT…"
                             : pttKey == null ? "None: only the on-screen PTT."
+                            : pttKey < 0 ? KeyLabel(pttKeyName, pttKey.Value)
                             : $"{KeyLabel(pttKeyName, pttKey.Value)} (key code {pttKey.Value})";
             pttKeyText.Foreground = learning ? p.Accent : p.Text;
             if (learning)

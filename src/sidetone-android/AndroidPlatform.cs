@@ -79,21 +79,26 @@ namespace Sidetone.Droid
         private static bool Reserved(Keycode code) =>
             code is Keycode.Back or Keycode.Home or Keycode.Power or Keycode.AppSwitch or Keycode.Menu or Keycode.Unknown;
 
+        /// <summary>
+        /// The number a key is learned and matched by: its key code, or minus its scan code for a key Android has no
+        /// key code for (the LEX L11's PTT, scan code 744).
+        /// </summary>
+        internal static int KeyId(KeyEvent e) => e.KeyCode == Keycode.Unknown ? -e.ScanCode : (int)e.KeyCode;
+
         /// <summary>A key from the activity. Returns true when it was used here (learned, or PTT).</summary>
         public bool OnKey(KeyEvent e)
         {
-            Keycode code = e.KeyCode;
-            if (learning != null && e.Action == KeyEventActions.Down && !Reserved(code))
+            int number = KeyId(e);
+            if (learning != null && e.Action == KeyEventActions.Down && !Reserved((Keycode)number))
             {
                 Action<int, string> done = learning;
                 learning = null;
-                int number = (int)code;
-                string name = KeyEvent.KeyCodeToString(code);
+                string name = KeyEvent.KeyCodeToString(e.KeyCode);
                 DebugLog.Write("ptt", $"learned key {name} ({number}) from {e.Device?.Name ?? "an unknown device"}");
                 Dispatcher.UIThread.Post(() => { done(number, name); App.SingleView?.RefreshNow(); });
                 return true;
             }
-            return pttKey != null && (int)code == pttKey && PttKey(e.Action == KeyEventActions.Down, e.RepeatCount);
+            return pttKey != null && number == pttKey && PttKey(e.Action == KeyEventActions.Down, e.RepeatCount);
         }
 
         /// <summary>The PTT key went down or up (from the activity, or a media button through the service). Hold-to-talk.</summary>

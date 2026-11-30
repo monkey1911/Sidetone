@@ -13,6 +13,9 @@
 *     com.symbol.button.L1, L2, R1, R2 with the key event, to apps holding
 *     zebra.permission.KEY_EVENT_SERVICE. These go through only when the key is the learned PTT key
 *     (two of them are the scan triggers).
+*   Motorola LEX L11: its PuiService sends com.motorolasolutions.intent.action.ACTION_PTT_BUTTON_DOWN / UP, screen on
+*     or off (seen in a tester's logcat).
+*   RugGear and many PoC radios: android.intent.action.PTT.down / PTT.up.
 *   Anything whose key programmer can send an intent: org.sidetone.app.PTT_DOWN / PTT_UP.
 *
 * Any app on the phone can send these, so they're taken only when Settings' "PTT when locked" is
@@ -34,11 +37,13 @@ namespace Sidetone.Droid
         public const string SonimDown = "com.sonim.intent.action.PTT_KEY_DOWN", SonimUp = "com.sonim.intent.action.PTT_KEY_UP";
         public const string Kodiak = "com.kodiak.intent.action.PTT_BUTTON";
         public const string Mcptt = "com.mcx.intent.action.CRITICAL_COMMUNICATION_CONTROL_KEY";
+        public const string LexDown = "com.motorolasolutions.intent.action.ACTION_PTT_BUTTON_DOWN", LexUp = "com.motorolasolutions.intent.action.ACTION_PTT_BUTTON_UP";
+        public const string PocDown = "android.intent.action.PTT.down", PocUp = "android.intent.action.PTT.up";
         public const string OwnDown = "org.sidetone.app.PTT_DOWN", OwnUp = "org.sidetone.app.PTT_UP";
         public static readonly string[] Zebra = { "com.symbol.button.L1", "com.symbol.button.L2", "com.symbol.button.R1", "com.symbol.button.R2" };
 
         /// <summary>Every action handled.</summary>
-        public static string[] Actions => Zebra.Concat(new[] { SonimDown, SonimUp, Kodiak, Mcptt, OwnDown, OwnUp }).ToArray();
+        public static string[] Actions => Zebra.Concat(new[] { SonimDown, SonimUp, Kodiak, Mcptt, LexDown, LexUp, PocDown, PocUp, OwnDown, OwnUp }).ToArray();
 
         /// <summary>A PTT intent, from the connection service's receiver or the declared one. Any thread.</summary>
         public static void Handle(Intent intent)
@@ -60,8 +65,8 @@ namespace Sidetone.Droid
             // the dedicated PTT intents: down and up are in the action, or in the key event
             bool? down = action switch
             {
-                SonimDown or OwnDown => true,
-                SonimUp or OwnUp => false,
+                SonimDown or LexDown or PocDown or OwnDown => true,
+                SonimUp or LexUp or PocUp or OwnUp => false,
                 Kodiak or Mcptt => e?.Action == KeyEventActions.Down ? true : e?.Action == KeyEventActions.Up ? false : null,
                 _ => null
             };
@@ -80,7 +85,7 @@ namespace Sidetone.Droid
                 DebugLog.Write("ptt", $"{action}: no key event in it");
                 return;
             }
-            bool learned = p.PttKeyCode == (int)e.KeyCode;
+            bool learned = p.PttKeyCode == AndroidPlatform.KeyId(e);
             if (e.RepeatCount == 0)
                 DebugLog.Write("ptt", $"{action}:{key} {(e.Action == KeyEventActions.Down ? "down" : "up")}{(learned ? string.Empty : " (not the learned PTT key)")}");
             if (learned)
@@ -94,7 +99,7 @@ namespace Sidetone.Droid
     /// no console open, the key is noted in the debug log and nothing is keyed.
     /// </summary>
     [BroadcastReceiver(Name = "org.sidetone.app.PttKeyReceiver", Exported = true, Enabled = true)]
-    [IntentFilter(new[] { PttIntents.SonimDown, PttIntents.SonimUp, PttIntents.Kodiak, PttIntents.Mcptt, PttIntents.OwnDown, PttIntents.OwnUp }, Priority = 999)]
+    [IntentFilter(new[] { PttIntents.SonimDown, PttIntents.SonimUp, PttIntents.Kodiak, PttIntents.Mcptt, PttIntents.LexDown, PttIntents.LexUp, PttIntents.PocDown, PttIntents.PocUp, PttIntents.OwnDown, PttIntents.OwnUp }, Priority = 999)]
     public sealed class PttKeyReceiver : BroadcastReceiver
     {
         public override void OnReceive(Context context, Intent intent)

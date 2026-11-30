@@ -184,7 +184,7 @@ namespace Sidetone.Droid
             {
                 KeyEvent e = mediaButtonIntent?.GetParcelableExtra(Intent.ExtraKeyEvent) as KeyEvent;
                 AndroidPlatform p = AndroidPlatform.Instance;
-                if (e != null && p.PttKeyCode == (int)e.KeyCode)
+                if (e != null && p.PttKeyCode == AndroidPlatform.KeyId(e))
                     return p.PttKey(e.Action == KeyEventActions.Down, e.RepeatCount);
                 return base.OnMediaButtonEvent(mediaButtonIntent);
             }

@@ -232,7 +232,7 @@ namespace Sidetone.Droid
                 return DebugLog.Folder.StartsWith(files, StringComparison.Ordinal) && text.Contains("start: Sidetone") && text.Contains("app: activity created (self-test)");
             });
 
-            Try("hardware PTT: with PTT when locked off, a key broadcast from another app is ignored; allowed, Zebra's key broadcasts, Sonim's and Kodiak's PTT intents and Sidetone's PTT_DOWN/UP key the console (screen off or locked)", () =>
+            Try("hardware PTT: with PTT when locked off, a key broadcast from another app is ignored; allowed, Zebra's key broadcasts, Sonim's, Kodiak's, the LEX L11's and PoC radios' PTT intents and Sidetone's PTT_DOWN/UP key the console (screen off or locked)", () =>
             {
                 AndroidPlatform p = AndroidPlatform.Instance;
                 ConsoleService.PttBroadcasts r = new ConsoleService.PttBroadcasts();
@@ -257,6 +257,10 @@ namespace Sidetone.Droid
                     PttKeyReceiver declared = new PttKeyReceiver();
                     declared.OnReceive(p.AppContext, new Android.Content.Intent(PttIntents.SonimDown));
                     declared.OnReceive(p.AppContext, new Android.Content.Intent(PttIntents.SonimUp));
+                    r.OnReceive(p.AppContext, new Android.Content.Intent(PttIntents.LexDown));
+                    r.OnReceive(p.AppContext, new Android.Content.Intent(PttIntents.LexUp));
+                    r.OnReceive(p.AppContext, new Android.Content.Intent(PttIntents.PocDown));
+                    r.OnReceive(p.AppContext, new Android.Content.Intent(PttIntents.PocUp));
                     Android.Content.Intent kodiak = new Android.Content.Intent(PttIntents.Kodiak);
                     kodiak.PutExtra(Android.Content.Intent.ExtraKeyEvent, new Android.Views.KeyEvent(Android.Views.KeyEventActions.Down, (Android.Views.Keycode)228));
                     declared.OnReceive(p.AppContext, kodiak);
@@ -264,6 +268,8 @@ namespace Sidetone.Droid
                     return ignored && log.Contains("com.symbol.button.L2: KEYCODE_BUTTON_L2 down") && !log.Contains("KEYCODE_BUTTON_L2 down (not the learned") &&
                            log.Contains("org.sidetone.app.PTT_DOWN down: keyed") && log.Contains("org.sidetone.app.PTT_UP up: keyed") &&
                            log.Contains("com.sonim.intent.action.PTT_KEY_DOWN down: keyed") && log.Contains("com.sonim.intent.action.PTT_KEY_UP up: keyed") &&
+                           log.Contains("ACTION_PTT_BUTTON_DOWN down: keyed") && log.Contains("ACTION_PTT_BUTTON_UP up: keyed") &&
+                           log.Contains("android.intent.action.PTT.down down: keyed") && log.Contains("android.intent.action.PTT.up up: keyed") &&
                            log.Contains("com.kodiak.intent.action.PTT_BUTTON KEYCODE_12 down: keyed");
                 }
                 finally { p.Apply(new AppSettings(), null); }
@@ -271,6 +277,31 @@ namespace Sidetone.Droid
 
             Try("hardware PTT: a learned key is named the way Settings shows it", () =>
                 SettingsOverlay.KeyLabel(Android.Views.KeyEvent.KeyCodeToString(Android.Views.Keycode.VolumeDown), 25) == "Volume down");
+
+            Try("hardware PTT: a key with only a scan code (the LEX L11's PTT, 744) is learned and keys the console; another scan code, or no code at all, doesn't", () =>
+            {
+                AndroidPlatform p = AndroidPlatform.Instance;
+                Android.Views.KeyEvent Key(Android.Views.KeyEventActions a, int scan) =>
+                    new Android.Views.KeyEvent(0, 0, a, Android.Views.Keycode.Unknown, 0, (Android.Views.MetaKeyStates)0, 0, scan);
+                int id = 0;
+                string name = null;
+                using ManualResetEventSlim got = new ManualResetEventSlim(false);
+                p.LearnPttKey((n, s) => { id = n; name = s; got.Set(); });
+                try
+                {
+                    bool noCode = !p.OnKey(Key(Android.Views.KeyEventActions.Down, 0));
+                    bool taken = p.OnKey(Key(Android.Views.KeyEventActions.Down, 744)) && got.Wait(TimeSpan.FromSeconds(10));
+                    p.Apply(new AppSettings { HardwarePttKey = id }, null);
+                    bool other = p.OnKey(Key(Android.Views.KeyEventActions.Down, 745)) || p.OnKey(Key(Android.Views.KeyEventActions.Down, 0));
+                    bool down = p.OnKey(Key(Android.Views.KeyEventActions.Down, 744)), up = p.OnKey(Key(Android.Views.KeyEventActions.Up, 744));
+                    return noCode && taken && id == -744 && SettingsOverlay.KeyLabel(name, id) == "Scan code 744" && !other && down && up;
+                }
+                finally
+                {
+                    p.CancelLearn();
+                    p.Apply(new AppSettings(), null);
+                }
+            });
 
             bool shown = false;
             ManualResetEventSlim done = new ManualResetEventSlim(false);
