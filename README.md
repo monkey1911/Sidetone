@@ -206,7 +206,7 @@ First set **Settings, PTT when locked** to **Allow** (0.31.5 and later). Any app
 - **Bluetooth PTT buttons and headset buttons** that act as media buttons.
 - **RugGear phones and many PoC radios** that send `android.intent.action.PTT.down` and `PTT.up`. These work without learning a key; not tested on a device yet.
 - **Any device whose key programmer can send an intent:** set the key to send the broadcast `org.sidetone.app.PTT_DOWN` when pressed and `org.sidetone.app.PTT_UP` when let go. These work without learning a key.
-- **Motorola LEX L11:** its PTT button is sent as `com.motorolasolutions.intent.action.ACTION_PTT_BUTTON_DOWN`/`UP`, with the screen on or off (seen in a tester's LEX L11n log). Allow **PTT when locked**; the key doesn't need to be learned. Not confirmed with Sidetone on a LEX yet. If the LEX doesn't pass it to Sidetone, learning the key (scan code 744, which versions up to 0.41.0 couldn't learn) may still work while Sidetone is on screen.
+- **Motorola LEX L11:** its PTT button is sent as `com.motorolasolutions.intent.action.ACTION_PTT_BUTTON_DOWN`/`UP`, with the screen on or off (0.42.0 and later; a tester confirmed both on a LEX L11n). Allow **PTT when locked**; the key shouldn't need to be learned.
 
 Every PTT intent that reaches Sidetone is written in the debug log (`ptt:` lines), with the key. If your device's PTT key doesn't work with the screen off, save the debug logs after pressing it a few times and send them with the device's make and model.
 

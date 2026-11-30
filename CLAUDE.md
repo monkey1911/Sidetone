@@ -8,7 +8,13 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
 
 ## State at hand-off (2026-11-16)
 
-- Version **0.41.0** on `main` (set once, in `src/Directory.Build.props`): issue #2 and fixes. The PTT bar shows the
+- Version **0.42.0** on `main` (set once, in `src/Directory.Build.props`): more Android PTT keys. The Motorola LEX L11's PTT
+  (`PttIntents.LexDown/LexUp`, `com.motorolasolutions.intent.action.ACTION_PTT_BUTTON_DOWN/UP`, sent by its PuiService
+  with the screen on or off; found in a tester's logcat; a test build worked on their L11n, screen on and off) and
+  RugGear/PoC radios' `android.intent.action.PTT.down/up` (untested on a device), both behind PTT when locked. Learn…
+  takes keys with only a scan code (`AndroidPlatform.KeyId`: minus the scan code; `SettingsOverlay.KeyLabel` shows "Scan
+  code 744"; untested on a device). An AccessibilityService was ruled out: stock Android doesn't give it keys with the
+  screen off, and Play wants a declaration. 0.41.0: issue #2 and fixes. The PTT bar shows the
   connection (`ConsoleView.ConnectionStatus`: a 4 px top stripe, green `● Connected`, red `○ NOT CONNECTED, reconnecting…`,
   amber `○ n OF m SYSTEMS CONNECTED`; none in the demo/offline; the bar's solid red stays transmitting only). Connection
   chimes have a level (`AppSettings.ChimeLevelDb`, `DispatchConsole.ChimeLevels` -18/-9/0 dB, Settings Off/Low/Medium/High,
@@ -190,7 +196,7 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
   the KeyEvent, and `org.sidetone.app.PTT_DOWN`/`PTT_UP`), after a Zebra TC57x (Android 13) tester's PTT
   key only worked in the foreground; `PttKeyReceiver` (declared in the manifest) takes Sonim's
   `PTT_KEY_DOWN/UP`, Kodiak's and MCPTT's key intents (Sonim's firmware lists apps declaring them for
-  its PTT key). Target PTT devices: Zebra TC57/TC58, Motorola LEX L11 (no public interface known),
+  its PTT key). Target PTT devices: Zebra TC57/TC58, Motorola LEX L11 (its broadcasts are in since 0.42.0),
   Sonim XP10 and XP Pro. `PttIntents.cs` handles them all. The Sonim XP10's PTT key was tested and works (reported by the owner). 0.31.3: an FNE address that can't be
   looked up (`CliPeer.ResolveAddress`, `FneAddressException`) gets a plain reason instead of a crash
   (0.31.0) or a raw SocketException (0.31.1); found from an Android tester's debug logs. 0.31.2: Go offline / Go online
@@ -247,7 +253,7 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
   log files and Copy log, the TUI using the GUI's saved settings, the TUI's card buttons and key
   file box; from 0.26: Opus recordings and Delete after; from 0.28: one-way patches, outputs per
   tab and channel, the call history between runs; from 0.29: announcements, `listen --key-file`; from 0.30: the scheduled time announcement, the new announcement level (0.30.3); from 0.31:
-  on Android, hardware PTT keys on the Sonim XP Pro; the LEX L11's PTT key was reported not working (how far it got not known yet); from 0.32: web streams (a real feed, and
+  on Android, hardware PTT keys on the Sonim XP Pro; from 0.32: web streams (a real feed, and
   one with a password); from 0.37: DMR receive and transmit on the air (CTRS's DMR FNE); from 0.38: the time limit's beeps and
   latch, the talkgroup check against CTRS's real talkgroup list, and the chimes on a real drop; from 0.39:
   tone presets heard on a radio, DTMF presets reaching a decoder (doubtful through IMBE), MIDI import of a
