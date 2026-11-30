@@ -8,10 +8,20 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
 
 ## State at hand-off (2026-11-16)
 
-- Version **0.42.0** on `main` (set once, in `src/Directory.Build.props`): more Android PTT keys. The Motorola LEX L11's PTT
+- Version **0.43.0** on `main` (set once, in `src/Directory.Build.props`): PTT that says why. A press of PTT that can't
+  transmit plays a solid 480 Hz half second locally and shows `PTT DENIED: why` in the PTT bar for 4 s
+  (`NoteRefusal`/`RecentRefusal`, `DeniedPcm`; the demo too, through `LocalSounds`; the TUI has the tone). The demo's bar says
+  it doesn't transmit. The FNE rejecting our call (In-Call Control, below) stops it (`OnTrafficRejected`; not tones,
+  announcements or patched traffic; untested against a real FNE). Android: a PTT broadcast arriving while not allowed brings
+  up "Sonim/Motorola PTT key detected", Allow / Not now (`ConsoleView.PttKeyDetected`, a strip, since any app can send one;
+  never Zebra's; `AppSettings.PttPromptDismissed`); Settings hints by maker (`GuiPlatform.PttMakerOf`: Sonimtech XP9900 = XP10,
+  Motorola Solutions LEX L11n); Settings' rows are now Learned PTT key and Device PTT key (was PTT when locked; needed with the
+  screen on too). A Sonim XP10's firmware matches Sidetone by the MCPTT action (a tester's logcat); whether it keys on 0.42+
+  isn't reported (their report was the demo, which can't transmit). Tested by the owner on the Surface (ARM64, GUI): the denied tone and
+  text in the demo, clear and AES transmit on CTRS not cut off. 0.42.0: more Android PTT keys. The Motorola LEX L11's PTT
   (`PttIntents.LexDown/LexUp`, `com.motorolasolutions.intent.action.ACTION_PTT_BUTTON_DOWN/UP`, sent by its PuiService
   with the screen on or off; found in a tester's logcat; a test build worked on their L11n, screen on and off) and
-  RugGear/PoC radios' `android.intent.action.PTT.down/up` (untested on a device), both behind PTT when locked. Learn…
+  RugGear/PoC radios' `android.intent.action.PTT.down/up` (untested on a device), both behind Device PTT key. Learn…
   takes keys with only a scan code (`AndroidPlatform.KeyId`: minus the scan code; `SettingsOverlay.KeyLabel` shows "Scan
   code 744"; untested on a device). An AccessibilityService was ruled out: stock Android doesn't give it keys with the
   screen off, and Play wants a declaration. 0.41.0: issue #2 and fixes. The PTT bar shows the
@@ -186,7 +196,7 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
   login and never cleared, so a lost connection still showed connected); a call whose TDU is lost
   ends after 3 s without frames (`P25VoiceReceiver.EndIfIdle`, `DispatchConsole.CallHousekeeping`,
   also for busy channels via `ActiveLast`); Android takes PTT key broadcasts only when Settings'
-  "PTT when locked" allows them (`AppSettings.PttFromBroadcasts`, off by default: any app could send
+  Device PTT key ("PTT when locked" until 0.43) allows them (`AppSettings.PttFromBroadcasts`, off by default: any app could send
   one and key the transmitter); an unreadable settings file is kept as `settings.json.bad` and the
   reason logged. 0.31.4: touch taps act on lift
   (`TouchTap` in Controls.cs: cards and buttons ignore a finger that scrolled; hold-to-talk still
@@ -257,7 +267,7 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
   one with a password); from 0.37: DMR receive and transmit on the air (CTRS's DMR FNE); from 0.38: the time limit's beeps and
   latch, the talkgroup check against CTRS's real talkgroup list, and the chimes on a real drop; from 0.39:
   tone presets heard on a radio, DTMF presets reaching a decoder (doubtful through IMBE), MIDI import of a
-  real file, and folding; from 0.40: the Windows icon on a real install (CI checks the exe), the marker's
+  real file, and folding; from 0.43: the PTT key prompt and the denied tone on Android (the Zebra lost short tones before), and the FNE rejecting a call; from 0.40: the Windows icon on a real install (CI checks the exe), the marker's
   interval, and tones/announcements on the focused channel only; from 0.34: macOS on Apple silicon (only CI so far), and on the
   owner's Intel Mac whatever their "it worked" didn't cover (ask before listing parts as tested); from
   0.36: the boxes on a real tablet; from
@@ -480,7 +490,7 @@ every release on the air and on their hardware after publishing it.
   grants a network grant demand without checking affiliations (the FNE decides what reaches a
   site). A site's denial isn't passed back to the
   peer. The FNE's own rejections are, as In-Call Control (R06A00 `writePeerICC`, REJECT_TRAFFIC; fnecore `P25InCallControl`/
-  `DMRInCallControl`; `OnTrafficRejected` since 0.42.1): always for strapping mismatches and priority takeover, and with
+  `DMRInCallControl`; `OnTrafficRejected` since 0.43.0): always for strapping mismatches and priority takeover, and with
   `enableRIDInCallCtrl` (default false) for RID/TG ACLs and collisions. Never on TDUs. Read in the source, untested live.
 - **A new peer ID gets no keys until CTRS's FNE has pulled its peer list from myCTRS.** Until then the
   FNE ignores the peer's key requests without a reply (Sidetone logs "requested … key" and nothing comes
