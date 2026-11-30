@@ -84,7 +84,7 @@ namespace Sidetone.Gui
                               "Device PTT key: lets the phone's own PTT key service (Sonim, Motorola LEX, Zebra) or a key programmer key Sidetone, with the screen on or off. " +
                               "Any app on the phone could then key it too, so it's off until you allow it. " +
                               "To stay connected with the screen off, let Sidetone run without battery restrictions.";
-            return new Control[] { Field("PTT key", keyRow), Field("Device PTT key", lockedRow), Field("Screen", screenRow), Field("Incoming calls", wakeRow), Field("Battery", battery.Root), deviceNote };
+            return new Control[] { Field("Learned PTT key", keyRow), Field("Device PTT key", lockedRow), Field("Screen", screenRow), Field("Incoming calls", wakeRow), Field("Battery", battery.Root), deviceNote };
         }
 
         private void ShowDeviceValues(Values current)

@@ -196,7 +196,7 @@ When a call comes in on a listening channel while the screen is off, Sidetone tu
 
 ### Hardware PTT key
 
-Phones and radios with a PTT key (rugged phones, PoC radios), Bluetooth PTT buttons, a headset button, or a volume key can be the PTT. In **Settings, PTT key**, tap **Learn…** and press the key. Sidetone shows its name, and after **Save** it is hold-to-talk on the focused channel. **None** removes it. Back, Home and the power key can't be used. A key Android has no name for is learned by its scan code and shown as, for example, *Scan code 744*.
+Phones and radios with a PTT key (rugged phones, PoC radios), Bluetooth PTT buttons, a headset button, or a volume key can be the PTT. In **Settings, Learned PTT key** (*PTT key* before 0.42.1), tap **Learn…** and press the key. Sidetone shows its name, and after **Save** it is hold-to-talk on the focused channel. **None** removes it. Back, Home and the power key can't be used. A key Android has no name for is learned by its scan code and shown as, for example, *Scan code 744*.
 
 The learned key works while Sidetone is on screen. With the screen off, the phone locked or Sidetone in the background, Android doesn't pass keys to apps, so each maker has its own way to send the PTT key to an app. While a console is connected, Sidetone takes these:
 
