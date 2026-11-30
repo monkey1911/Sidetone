@@ -111,6 +111,8 @@ namespace Sidetone.Core
         /// which work with the screen off; any app can send them, so they're taken only when this is true (null: off).
         /// </summary>
         public bool? PttFromBroadcasts { get; set; }
+        /// <summary>Android: the "PTT key detected" prompt was answered Not now, or the setting was turned off again: don't ask (null: ask).</summary>
+        public bool? PttPromptDismissed { get; set; }
         /// <summary>Microphone processing stages; null means the default (on for all but the noise gate).</summary>
         public bool? MicLowCut { get; set; }
         public bool? MicAutoLevel { get; set; }

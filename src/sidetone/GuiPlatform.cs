@@ -37,6 +37,9 @@ namespace Sidetone.Gui
         /// <summary>The device, for the saved debug logs (like "Samsung SM-G736U, Android 14 (API 34)").</summary>
         string DeviceDescription { get; }
 
+        /// <summary>The maker of a device whose PTT key Sidetone takes without learning ("Sonim", "Motorola"), or null.</summary>
+        string PttMaker { get; }
+
         /// <summary>Offers files to other apps through the system's share sheet. False when nothing could take them.</summary>
         bool Share(IReadOnlyList<string> files, string subject);
     }
@@ -45,6 +48,20 @@ namespace Sidetone.Gui
     {
         /// <summary>The device platform, or null on a desktop.</summary>
         public static IGuiPlatform Current { get; set; }
+
+        /// <summary>
+        /// PttMaker from Android's manufacturer and model. An XP10 is Sonimtech XP9900; a LEX is Motorola Solutions
+        /// LEX L11n (ordinary Motorola phones are just "motorola", and have no PTT key).
+        /// </summary>
+        public static string PttMakerOf(string manufacturer, string model)
+        {
+            if (manufacturer?.StartsWith("Sonim", StringComparison.OrdinalIgnoreCase) == true)
+                return "Sonim";
+            if (string.Equals(manufacturer, "Motorola Solutions", StringComparison.OrdinalIgnoreCase) &&
+                model?.StartsWith("LEX L11", StringComparison.OrdinalIgnoreCase) == true)
+                return "Motorola";
+            return null;
+        }
 
         /// <summary>
         /// Where files picked from outside the app (codeplugs, key files, announcements) are copied when the picker

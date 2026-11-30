@@ -232,14 +232,14 @@ namespace Sidetone.Droid
                 return DebugLog.Folder.StartsWith(files, StringComparison.Ordinal) && text.Contains("start: Sidetone") && text.Contains("app: activity created (self-test)");
             });
 
-            Try("hardware PTT: with PTT when locked off, a key broadcast from another app is ignored; allowed, Zebra's key broadcasts, Sonim's, Kodiak's, the LEX L11's and PoC radios' PTT intents and Sidetone's PTT_DOWN/UP key the console (screen off or locked)", () =>
+            Try("hardware PTT: with Device PTT key off, a key broadcast from another app is ignored; allowed, Zebra's key broadcasts, Sonim's, Kodiak's, the LEX L11's, PoC radios' and MCPTT's PTT intents and Sidetone's PTT_DOWN/UP key the console (screen off or locked)", () =>
             {
                 AndroidPlatform p = AndroidPlatform.Instance;
                 ConsoleService.PttBroadcasts r = new ConsoleService.PttBroadcasts();
                 p.Apply(new AppSettings { HardwarePttKey = (int)Android.Views.Keycode.ButtonL2 }, null);
                 r.OnReceive(p.AppContext, new Android.Content.Intent("org.sidetone.app.PTT_DOWN"));
                 string before = File.ReadAllText(Directory.GetFiles(DebugLog.Folder, "debug-*.log").OrderBy(f => f).Last());
-                bool ignored = before.Contains("org.sidetone.app.PTT_DOWN: ignored (Settings, PTT when locked, is off)") && !before.Contains("PTT_DOWN down: keyed");
+                bool ignored = before.Contains("org.sidetone.app.PTT_DOWN: ignored (Settings, Device PTT key, is off)") && !before.Contains("PTT_DOWN down: keyed");
                 p.Apply(new AppSettings { HardwarePttKey = (int)Android.Views.Keycode.ButtonL2, PttFromBroadcasts = true }, null);
                 try
                 {
@@ -264,15 +264,53 @@ namespace Sidetone.Droid
                     Android.Content.Intent kodiak = new Android.Content.Intent(PttIntents.Kodiak);
                     kodiak.PutExtra(Android.Content.Intent.ExtraKeyEvent, new Android.Views.KeyEvent(Android.Views.KeyEventActions.Down, (Android.Views.Keycode)228));
                     declared.OnReceive(p.AppContext, kodiak);
+                    // the MCPTT key action, which a Sonim XP10 matches Sidetone by
+                    foreach (Android.Views.KeyEventActions a in new[] { Android.Views.KeyEventActions.Up, Android.Views.KeyEventActions.Down, Android.Views.KeyEventActions.Up })
+                    {
+                        Android.Content.Intent mcptt = new Android.Content.Intent(PttIntents.Mcptt);
+                        mcptt.PutExtra(Android.Content.Intent.ExtraKeyEvent, new Android.Views.KeyEvent(a, (Android.Views.Keycode)228));
+                        declared.OnReceive(p.AppContext, mcptt);
+                    }
                     string log = File.ReadAllText(Directory.GetFiles(DebugLog.Folder, "debug-*.log").OrderBy(f => f).Last());
                     return ignored && log.Contains("com.symbol.button.L2: KEYCODE_BUTTON_L2 down") && !log.Contains("KEYCODE_BUTTON_L2 down (not the learned") &&
                            log.Contains("org.sidetone.app.PTT_DOWN down: keyed") && log.Contains("org.sidetone.app.PTT_UP up: keyed") &&
                            log.Contains("com.sonim.intent.action.PTT_KEY_DOWN down: keyed") && log.Contains("com.sonim.intent.action.PTT_KEY_UP up: keyed") &&
                            log.Contains("ACTION_PTT_BUTTON_DOWN down: keyed") && log.Contains("ACTION_PTT_BUTTON_UP up: keyed") &&
                            log.Contains("android.intent.action.PTT.down down: keyed") && log.Contains("android.intent.action.PTT.up up: keyed") &&
-                           log.Contains("com.kodiak.intent.action.PTT_BUTTON KEYCODE_12 down: keyed");
+                           log.Contains("com.kodiak.intent.action.PTT_BUTTON KEYCODE_12 down: keyed") &&
+                           log.Contains("CRITICAL_COMMUNICATION_CONTROL_KEY KEYCODE_12 down: keyed") && log.Contains("CRITICAL_COMMUNICATION_CONTROL_KEY KEYCODE_12 up: keyed");
                 }
                 finally { p.Apply(new AppSettings(), null); }
+            });
+
+            Try("hardware PTT: with Device PTT key off, a PTT key's broadcast brings up the offer to allow it (by maker), and a Zebra one doesn't", () =>
+            {
+                AndroidPlatform p = AndroidPlatform.Instance;
+                string Shown()
+                {
+                    using ManualResetEventSlim read = new ManualResetEventSlim(false);
+                    string s = null;
+                    Dispatcher.UIThread.Post(() => { s = App.SingleView?.PttPromptShown; read.Set(); });
+                    return read.Wait(TimeSpan.FromSeconds(10)) ? s : "timed out";
+                }
+                void Clear()
+                {
+                    using ManualResetEventSlim done = new ManualResetEventSlim(false);
+                    Dispatcher.UIThread.Post(() => { App.SingleView?.ClearPttPrompt(); done.Set(); });
+                    done.Wait(TimeSpan.FromSeconds(10));
+                }
+                p.Apply(new AppSettings(), null);
+                Clear();
+                PttIntents.Handle(new Android.Content.Intent(PttIntents.Zebra[0]));
+                string zebra = Shown();
+                PttIntents.Handle(new Android.Content.Intent(PttIntents.LexDown));
+                string lex = Shown();
+                PttIntents.Handle(new Android.Content.Intent(PttIntents.SonimDown));
+                string sonim = Shown();
+                PttIntents.Handle(new Android.Content.Intent(PttIntents.PocDown));
+                string other = Shown();
+                Clear();
+                return zebra == null && lex == "Motorola PTT key detected" && sonim == "Sonim PTT key detected" && other == "PTT key detected" && Shown() == null;
             });
 
             Try("hardware PTT: a learned key is named the way Settings shows it", () =>

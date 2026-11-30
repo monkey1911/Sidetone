@@ -19,6 +19,7 @@ namespace Sidetone.Gui
     {
         private readonly TextBlock pttKeyText = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock deviceNote = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        private readonly TextBlock pttHint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         private Tap pttLearn, pttNone, lockedOn, lockedOff, screenOn, screenOff, wakeOn, wakeOff, battery;
         private int? pttKey;
         private string pttKeyName;
@@ -34,6 +35,7 @@ namespace Sidetone.Gui
 
         /// <summary>The hardware PTT key chosen so far, and whether a key is being waited for (self-check hooks).</summary>
         internal int? PttKey => pttKey;
+        internal string PttHint => pttHint.IsVisible ? pttHint.Text : null;
         internal bool Learning => learning;
 
         /// <summary>Presses Learn… (self-check hook).</summary>
@@ -55,9 +57,12 @@ namespace Sidetone.Gui
 
             lockedOn = new Tap("Allow", () => pttFromBroadcasts = true, fontSize: 13, padX: 12, padY: 7);
             lockedOff = new Tap("Off", () => pttFromBroadcasts = false, fontSize: 13, padX: 12, padY: 7);
-            WrapPanel lockedRow = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-            lockedRow.Children.Add(lockedOn.Root);
-            lockedRow.Children.Add(lockedOff.Root);
+            WrapPanel lockedButtons = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+            lockedButtons.Children.Add(lockedOn.Root);
+            lockedButtons.Children.Add(lockedOff.Root);
+            StackPanel lockedRow = new StackPanel { Spacing = 6 };
+            lockedRow.Children.Add(lockedButtons);
+            lockedRow.Children.Add(pttHint);
 
             screenOn = new Tap("Keep it on", () => keepScreenOn = true, fontSize: 13, padX: 12, padY: 7);
             screenOff = new Tap("Let it sleep", () => keepScreenOn = false, fontSize: 13, padX: 12, padY: 7);
@@ -76,10 +81,10 @@ namespace Sidetone.Gui
 
             deviceNote.Text = "Incoming calls: when the screen is off, a call on a listening channel turns it on for a moment (muted channels don't). " +
                               "A hardware PTT key works while Sidetone is on screen; Bluetooth and headset buttons also with the screen off. " +
-                              "PTT when locked: lets the phone's PTT key service (Sonim, Zebra) or a key programmer key Sidetone with the screen off. " +
+                              "Device PTT key: lets the phone's own PTT key service (Sonim, Motorola LEX, Zebra) or a key programmer key Sidetone, with the screen on or off. " +
                               "Any app on the phone could then key it too, so it's off until you allow it. " +
                               "To stay connected with the screen off, let Sidetone run without battery restrictions.";
-            return new Control[] { Field("PTT key", keyRow), Field("PTT when locked", lockedRow), Field("Screen", screenRow), Field("Incoming calls", wakeRow), Field("Battery", battery.Root), deviceNote };
+            return new Control[] { Field("PTT key", keyRow), Field("Device PTT key", lockedRow), Field("Screen", screenRow), Field("Incoming calls", wakeRow), Field("Battery", battery.Root), deviceNote };
         }
 
         private void ShowDeviceValues(Values current)
@@ -161,6 +166,11 @@ namespace Sidetone.Gui
             Paint(wakeOff, !wakeOnCall, p);
             battery.Paint(Brushes.Transparent, p.Text, p.Edge);
             deviceNote.Foreground = p.Dim;
+            string maker = GuiPlatform.Current.PttMaker;
+            pttHint.IsVisible = maker != null;
+            pttHint.Text = maker == "Sonim" ? "Sonim: if your phone has a PTT key, set it to Sidetone in the phone's Programmable Keys settings, and allow this. It doesn't need to be learned."
+                                            : "Motorola LEX: allow this for the PTT key. It doesn't need to be learned.";
+            pttHint.Foreground = p.Dim;
         }
     } // public sealed partial class SettingsOverlay
 }

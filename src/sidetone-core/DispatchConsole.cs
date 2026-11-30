@@ -833,6 +833,7 @@ namespace Sidetone.Core
             string Refuse(string why)
             {
                 AddLog(why);
+                NoteRefusal(why);
                 return why;
             }
 
@@ -872,6 +873,7 @@ namespace Sidetone.Core
 
             tx = t;
             txChan = c;
+            refusal = null;
             lastLimitWarning = -1;
             PttLetGo();
             if (t is P25Transmitter p25)
@@ -883,6 +885,18 @@ namespace Sidetone.Core
             AddLog($"{c.Cfg.Name}: TX start as {c.Link.ConsoleRid}{(c.IsDmr ? $" on TS{c.Slot}" : string.Empty)}{(t.Encrypted ? $" ({KeyStore.AlgorithmName(t.AlgorithmId)} key 0x{t.KeyId:X4})" : " (clear)")}");
             return null;
         }
+
+        private string refusal;
+        private long refusedAt;
+
+        private void NoteRefusal(string why)
+        {
+            refusal = why;
+            refusedAt = Environment.TickCount64;
+        }
+
+        /// <summary>Why PTT was refused in the last 4 seconds, or null (the PTT bar shows it: on a phone the log is another page). UI thread.</summary>
+        public string RecentRefusal => refusal != null && Environment.TickCount64 - refusedAt < 4000 ? refusal : null;
 
         /// <summary>Starts transmitting on a channel without moving the focus to it, or stops the transmission in progress.</summary>
         public void ToggleTxOn(ConsoleChannel c)

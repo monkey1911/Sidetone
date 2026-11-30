@@ -124,7 +124,7 @@ namespace Sidetone.Droid
         /// <summary>The learned PTT key's code, or null (the service's media buttons use it).</summary>
         public int? PttKeyCode => pttKey;
 
-        /// <summary>Settings' "PTT when locked": key broadcasts are taken (any app can send one, so it's off until allowed).</summary>
+        /// <summary>Settings' "Device PTT key": key broadcasts are taken (any app can send one, so it's off until allowed).</summary>
         public bool PttFromBroadcasts { get; private set; }
 
         public void Apply(AppSettings settings, DispatchConsole console)
@@ -249,6 +249,16 @@ namespace Sidetone.Droid
 
         /// <summary>What the connection's notification says it's connected to.</summary>
         private static string ServiceName(DispatchConsole c) => c.MultiSystem ? $"{c.Links.Count} systems" : c.SystemConfig.Name;
+
+        public string PttMaker => GuiPlatform.PttMakerOf(Build.Manufacturer, Build.Model);
+
+        /// <summary>A device's PTT key arrived while Device PTT key is off: the console on show offers to allow it. Any thread.</summary>
+        public void PttKeyDetected(string maker)
+        {
+            ConsoleView view = App.SingleView;
+            if (view != null)
+                Dispatcher.UIThread.Post(() => view.PttKeyDetected(maker));
+        }
 
         public string DeviceDescription =>
             $"{Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release} (API {(int)Build.VERSION.SdkInt})";

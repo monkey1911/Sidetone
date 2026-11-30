@@ -202,6 +202,7 @@ namespace Sidetone.Core
         {
             if (!limitLatched)
                 return false;
+            NoteRefusal("let go of PTT first: the transmit limit ended the last transmission");
             if (!limitLatchLogged)
             {
                 limitLatchLogged = true;

@@ -41,6 +41,7 @@ namespace Sidetone.Gui
         public void ConsoleStopped() { }
         public void OpenBatterySettings() { }
         public string DeviceDescription => "Test device";
+        public string PttMaker { get; set; }
         /// <summary>What the last share offered.</summary>
         public List<string> Shared;
         public bool Share(IReadOnlyList<string> files, string subject) { Shared = files.ToList(); return true; }
@@ -872,13 +873,68 @@ namespace Sidetone.Gui
                 ds.PressSave();
                 Dispatcher.UIThread.RunJobs();
                 Check(lockedOffByDefault && fakeDevice.AppliedBroadcasts == true,
-                      "device: PTT key broadcasts (PTT when locked) are off until Settings allows them, and the platform is told");
+                      "device: PTT key broadcasts (Device PTT key) are off until Settings allows them, and the platform is told");
                 Check(wakeByDefault && fakeDevice.AppliedWake == false,
                       "device: waking the screen for incoming calls is on until Settings turns it off, and the platform is told");
                 Check(waiting && learned && !ds.IsOpen && fakeDevice.AppliedKey == 25 && fakeDevice.AppliedName == "KEYCODE_VOLUME_DOWN" &&
                       SettingsOverlay.KeyLabel("KEYCODE_VOLUME_DOWN", 25) == "Volume down" && SettingsOverlay.KeyLabel("KEYCODE_1015", 1015) == "key 1015" &&
                       SettingsOverlay.KeyLabel("KEYCODE_UNKNOWN", -744) == "Scan code 744",
                       "device: Settings learns a hardware PTT key by pressing it (Volume down), and Save hands it to the platform");
+
+                // a device's own PTT key: the maker from Android's strings, Settings' hint, and the offer to allow it
+                Check(GuiPlatform.PttMakerOf("Sonimtech", "XP9900") == "Sonim" && GuiPlatform.PttMakerOf("Motorola Solutions", "LEX L11n") == "Motorola" &&
+                      GuiPlatform.PttMakerOf("Motorola Solutions", "TC57X") == null && GuiPlatform.PttMakerOf("motorola", "moto g") == null && GuiPlatform.PttMakerOf(null, null) == null,
+                      "device: a Sonim and a LEX L11 are known by manufacturer and model; other Motorolas aren't");
+                dv.OpenBox("settings");
+                dv.RefreshNow();
+                string noHint = ds.PttHint;
+                fakeDevice.PttMaker = "Sonim";
+                dv.RefreshNow();
+                string sonimHint = ds.PttHint;
+                fakeDevice.PttMaker = "Motorola";
+                dv.RefreshNow();
+                string lexHint = ds.PttHint;
+                dv.PttKeyDetected("Sonim");
+                bool notWhenAllowed = dv.PttPromptShown == null;
+                dv.ClearPttPrompt();
+                ds.PressLocked(false);
+                ds.PressSave();
+                dv.PttKeyDetected("Sonim");
+                bool notWhenTurnedOff = dv.PttPromptShown == null && fakeDevice.AppliedBroadcasts == false;
+                Check(noHint == null && sonimHint?.Contains("Programmable Keys") == true && lexHint?.StartsWith("Motorola LEX", StringComparison.Ordinal) == true && notWhenAllowed && notWhenTurnedOff,
+                      "device: Settings says what a Sonim's or LEX's PTT key needs; no offer when it's already allowed, or was turned off on purpose");
+
+                MainWindow dw2 = new MainWindow(opt);       // fresh settings: the demo saves none
+                dw2.Show();
+                Dispatcher.UIThread.RunJobs();
+                ConsoleView dv2 = dw2.View;
+                fakeDevice.AppliedBroadcasts = null;
+                bool notBefore = dv2.PttPromptShown == null;
+                dv2.PttKeyDetected("Sonim");
+                bool named = dv2.PttPromptShown == "Sonim PTT key detected";
+                dv2.PttKeyDetected(null);
+                bool unnamed = dv2.PttPromptShown == "PTT key detected" && fakeDevice.AppliedBroadcasts == null;
+                dv2.AnswerPttPrompt(true);
+                bool allowed = dv2.PttPromptShown == null && fakeDevice.AppliedBroadcasts == true && dv2.ActiveConsole.Settings.PttFromBroadcasts == true;
+                dw2.Close();
+                MainWindow dw3 = new MainWindow(opt);
+                dw3.Show();
+                Dispatcher.UIThread.RunJobs();
+                dw3.View.PttKeyDetected("Motorola");
+                bool offered = dw3.View.PttPromptShown == "Motorola PTT key detected";
+                dw3.View.AnswerPttPrompt(false);
+                dw3.View.PttKeyDetected("Motorola");
+                bool notAgain = dw3.View.PttPromptShown == null && fakeDevice.AppliedBroadcasts == false && dw3.View.ActiveConsole.Settings.PttPromptDismissed == true;
+                // a refused PTT shows in the PTT bar; the demo's bar never says PTT transmits
+                bool demoBar = dw3.View.TxBarText == "DEMO: not connected, PTT doesn't transmit" && dw3.View.ActiveConsole.RecentRefusal == null;
+                dw3.View.ActiveConsole.HoldToTalk(true);
+                dw3.View.ActiveConsole.HoldToTalk(false);
+                dw3.View.RefreshNow();
+                bool demoRefused = dw3.View.TxBarText.StartsWith("DEMO:", StringComparison.Ordinal) && dw3.View.ActiveConsole.RecentRefusal == "not connected to the FNE yet";
+                dw3.Close();
+                Check(notBefore && named && unnamed && allowed, "device: a PTT key pressed while not allowed brings up the offer by maker; nothing changes until Allow, which tells the platform");
+                Check(offered && notAgain, "device: Not now takes the offer away, leaves the key off and is remembered");
+                Check(demoBar && demoRefused, "PTT bar: the demo says PTT doesn't transmit, and a refused PTT leaves its reason for the bar");
 
                 // recordings: Instant recall's button opens the Recordings box, which hands calls to the share sheet
                 string recDir = Path.Combine(Path.GetTempPath(), $"sidetone-share-{Environment.ProcessId}");

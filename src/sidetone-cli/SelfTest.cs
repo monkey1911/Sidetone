@@ -486,8 +486,10 @@ B: MSC=10
             Check(DispatchConsole.RadioActionNeedsConfirm(1) && !DispatchConsole.RadioActionNeedsConfirm(0) && !DispatchConsole.RadioActionNeedsConfirm(2),
                   "only inhibit asks to be confirmed");
 
+            bool noRefusalYet = tui.RecentRefusal == null;
             tui.OnDevicePtt(true);
             tui.OnDevicePtt(false);
+            Check(noRefusalYet && tui.RecentRefusal == "not connected to the FNE yet", "a refused PTT's reason is kept for the PTT bar");
             string text = string.Join("\n", Enumerable.Range(0, 40).Select(y => tui.Render(120, 40).RowText(y)));
             Check(text.Contains("not connected to the FNE yet") && !tui.GlobalMute, "TUI: device PTT while offline is refused in the log; release does nothing");
         }

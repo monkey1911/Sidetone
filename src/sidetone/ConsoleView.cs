@@ -118,6 +118,12 @@ namespace Sidetone.Gui
         private readonly WrapPanel cardPanel = new WrapPanel { Margin = new Thickness(10, 8) };
         private readonly Border txBar = new Border { Padding = new Thickness(16, 7) };
         private readonly TextBlock txText = new TextBlock { FontSize = 14, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        /// <summary>The "PTT key detected" prompt above the PTT bar: a row, not a box, since any app can set it off.</summary>
+        private readonly Border pttPrompt = new Border { Padding = new Thickness(12, 8), BorderThickness = new Thickness(0, 1, 0, 0), IsVisible = false };
+        private readonly TextBlock pttPromptTitle = new TextBlock { FontSize = 14, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
+        private readonly TextBlock pttPromptText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        private Tap pttPromptAllow, pttPromptNo;
+        private string pttDetected;     // the maker ("" if unknown) of the PTT key that was pressed but not allowed, or null
         private readonly TextBlock keyHints = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
         private readonly Border recentPanel = new Border { Margin = new Thickness(12, 8, 6, 12), Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(Ui.CornerRadius), BorderThickness = new Thickness(1) };
         private readonly Border logPanel = new Border { Margin = new Thickness(6, 8, 12, 12), Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(Ui.CornerRadius), BorderThickness = new Thickness(1) };
@@ -325,6 +331,7 @@ namespace Sidetone.Gui
                 case "log": ShowPage(NarrowPage.Log); break;
                 case "more": ShowPage(NarrowPage.More); break;
                 case "offline": GoOffline(); break;
+                case "pttprompt": PttKeyDetected("Sonim"); break;
             }
         }
 
@@ -446,6 +453,20 @@ namespace Sidetone.Gui
             txGrid.Children.Add(keyHints);
             txBar.Child = txGrid;
 
+            pttPromptAllow = new Tap("Allow", () => AnswerPttPrompt(true), fontSize: 13, minWidth: 90, padY: 7);
+            pttPromptNo = new Tap("Not now", () => AnswerPttPrompt(false), fontSize: 13, minWidth: 90, padY: 7);
+            WrapPanel promptButtons = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+            promptButtons.Children.Add(pttPromptAllow.Root);
+            promptButtons.Children.Add(pttPromptNo.Root);
+            StackPanel promptStack = new StackPanel { Spacing = 6 };
+            promptStack.Children.Add(pttPromptTitle);
+            promptStack.Children.Add(pttPromptText);
+            promptStack.Children.Add(promptButtons);
+            pttPrompt.Child = promptStack;
+            StackPanel promptAndBar = new StackPanel();
+            promptAndBar.Children.Add(pttPrompt);
+            promptAndBar.Children.Add(txBar);
+
             DockPanel recentDock = new DockPanel();
             DockPanel.SetDock(recentTitle, Dock.Top);
             recentDock.Children.Add(recentTitle);
@@ -479,12 +500,12 @@ namespace Sidetone.Gui
             Grid.SetRow(toolBar, 0);
             Grid.SetRow(zoneTabs.Root, 1);
             Grid.SetRow(cardScroll, 2);
-            Grid.SetRow(txBar, 3);
+            Grid.SetRow(promptAndBar, 3);
             Grid.SetRow(bottom, 4);
             consoleView.Children.Add(toolBar);
             consoleView.Children.Add(zoneTabs.Root);
             consoleView.Children.Add(cardScroll);
-            consoleView.Children.Add(txBar);
+            consoleView.Children.Add(promptAndBar);
             consoleView.Children.Add(bottom);
             BuildNarrow();
 
@@ -1116,6 +1137,8 @@ namespace Sidetone.Gui
                 s.HardwarePttKeyName = v.HardwarePttKey == null ? null : v.HardwarePttKeyName;
                 s.KeepScreenOn = v.KeepScreenOn ? true : null;
                 s.WakeOnCall = v.WakeOnCall ? null : false;
+                if (s.PttFromBroadcasts == true && !v.PttFromBroadcasts)
+                    s.PttPromptDismissed = true;        // turned off on purpose: don't ask
                 s.PttFromBroadcasts = v.PttFromBroadcasts ? true : null;
                 foreach ((string name, bool on) in v.Systems ?? new List<(string, bool)>())
                     s.For(name).Off = on ? null : true;
@@ -1655,8 +1678,63 @@ namespace Sidetone.Gui
             return (LinkState.Part, $"○ {connected} OF {systems} SYSTEMS CONNECTED");
         }
 
+        /// <summary>
+        /// A device's PTT key was pressed (a broadcast for it arrived) while Settings' Device PTT key is off: offers to
+        /// allow it, once. <paramref name="maker"/> is the device's maker, or null. UI thread.
+        /// </summary>
+        public void PttKeyDetected(string maker)
+        {
+            if (console == null)
+                return;
+            pttDetected = maker ?? string.Empty;
+            RefreshNow();
+        }
+
+        /// <summary>The prompt's Allow or Not now (self-check hook).</summary>
+        internal void AnswerPttPrompt(bool allow)
+        {
+            pttDetected = null;
+            ChangeSettings(s =>
+            {
+                if (allow)
+                    s.PttFromBroadcasts = true;
+                else
+                    s.PttPromptDismissed = true;
+            });
+            GuiPlatform.Current?.Apply(appSettings, offline ? null : console);
+            RefreshNow();
+        }
+
+        /// <summary>Takes the prompt away without an answer (self-test hook).</summary>
+        internal void ClearPttPrompt()
+        {
+            pttDetected = null;
+            RefreshNow();
+        }
+
+        /// <summary>The prompt's heading while it's on show, or null; and the PTT bar's text (self-check hooks).</summary>
+        internal string PttPromptShown => pttPrompt.IsVisible ? pttPromptTitle.Text : null;
+        internal string TxBarText => txText.Text;
+
+        private void RefreshPttPrompt(Palette p)
+        {
+            pttPrompt.IsVisible = pttDetected != null && appSettings.PttFromBroadcasts != true && appSettings.PttPromptDismissed != true;
+            if (!pttPrompt.IsVisible)
+                return;
+            pttPromptTitle.Text = pttDetected.Length > 0 ? $"{pttDetected} PTT key detected" : "PTT key detected";
+            pttPromptText.Text = "It can't key Sidetone until you allow it, with the screen on or off. Other apps on the phone could then key Sidetone too. " +
+                                 "To change this later: Settings, Device PTT key.";
+            pttPrompt.Background = p.Card;
+            pttPrompt.BorderBrush = p.Edge;
+            pttPromptTitle.Foreground = p.Text;
+            pttPromptText.Foreground = p.Dim;
+            pttPromptAllow.Paint(p.Accent, p.OnStrong);
+            pttPromptNo.Paint(Brushes.Transparent, p.Text, p.Edge);
+        }
+
         private void RefreshTxBar(DispatchConsole c, Palette p, bool tx, ToneJob tone)
         {
+            RefreshPttPrompt(p);
             // a stripe along the bar's top: green connected, red not, amber for some systems; the bar's own red stays transmitting
             (LinkState link, string linkText) = ConnectionStatus(offline, c.ConnectedCount, c.Links.Count);
             txBar.BorderThickness = link == LinkState.None ? new Thickness(0) : new Thickness(0, 4, 0, 0);
@@ -1688,8 +1766,10 @@ namespace Sidetone.Gui
             ConsoleChannel focus = c.Channels[c.FocusIndex];
             txBar.Background = p.Panel;
             keyHints.Foreground = p.Dim;
-            txText.Foreground = c.MicMuted || link == LinkState.Down ? p.Tx : link == LinkState.Part ? p.Warn : p.Dim;
-            txText.Text = (linkText.Length > 0 ? linkText + "   " : string.Empty) + (focus.IsVoice
+            string refused = c.RecentRefusal;
+            txText.Foreground = refused != null || c.MicMuted || link == LinkState.Down ? p.Tx : link == LinkState.Part ? p.Warn : p.Dim;
+            txText.TextWrapping = refused != null ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            txText.Text = offline ? "DEMO: not connected, PTT doesn't transmit" : refused != null ? $"PTT refused: {refused}" : (linkText.Length > 0 ? linkText + "   " : string.Empty) + (focus.IsVoice
                 ? $"PTT transmits on {focus.Cfg.Name} ({focus.TxDescription})"
                 : $"{focus.Cfg.Name}: no transmit on {focus.Cfg.Mode}") + (c.MicMuted ? "     MIC MUTED" : string.Empty);
         }

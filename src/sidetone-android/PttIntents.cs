@@ -18,9 +18,9 @@
 *   RugGear and many PoC radios: android.intent.action.PTT.down / PTT.up.
 *   Anything whose key programmer can send an intent: org.sidetone.app.PTT_DOWN / PTT_UP.
 *
-* Any app on the phone can send these, so they're taken only when Settings' "PTT when locked" is
+* Any app on the phone can send these, so they're taken only when Settings' "Device PTT key" is
 * allowed (AppSettings.PttFromBroadcasts); otherwise one would key the transmitter and put the
-* room's audio on the air.
+* room's audio on the air. Until then, one brings up the console's offer to allow them.
 *
 * Every intent that arrives is written to the debug log ("ptt:" lines), so a device that sends
 * something else can be found out from a tester's saved logs.
@@ -54,7 +54,10 @@ namespace Sidetone.Droid
             AndroidPlatform p = AndroidPlatform.Instance;
             if (!p.PttFromBroadcasts)
             {
-                DebugLog.Write("ptt", $"{action}: ignored (Settings, PTT when locked, is off)");
+                DebugLog.Write("ptt", $"{action}: ignored (Settings, Device PTT key, is off)");
+                // Zebra's aren't only PTT (two are the scan triggers), so they don't ask
+                if (Actions.Contains(action) && !Zebra.Contains(action))
+                    p.PttKeyDetected(action is LexDown or LexUp ? "Motorola" : action is SonimDown or SonimUp ? "Sonim" : p.PttMaker);
                 return;
             }
 #pragma warning disable CA1422, CS0618 // the typed overload is Android 13+
