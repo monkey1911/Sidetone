@@ -736,6 +736,7 @@ namespace Sidetone.Gui
                 {
                     Audio = audio,
                     NoAudio = offline,
+                    LocalSounds = offline && !opt.SelfCheck && opt.Screenshot == null,
                     RecordingsFolder = opt.RecordDir != null ? Path.GetFullPath(opt.RecordDir) : null,
                     Notifications = !opt.NoNotify && appSettings.Notifications != false,
                     ProcessingOff = opt.NoProcessing,
@@ -1740,12 +1741,14 @@ namespace Sidetone.Gui
             txBar.BorderThickness = link == LinkState.None ? new Thickness(0) : new Thickness(0, 4, 0, 0);
             txBar.BorderBrush = link == LinkState.Up ? p.Rx : link == LinkState.Part ? p.Warn : p.Tx;
             LinkStateShown = link;
+            string refused = c.RecentRefusal;
+            string denied = refused != null ? "PTT DENIED   " : string.Empty;     // while something else is being sent
 
             if (tone != null)
             {
                 txBar.Background = p.Tx;
                 txText.Foreground = p.OnStrong;
-                txText.Text = $"SENDING {tone.Plan.Name.ToUpperInvariant()} on {string.Join(", ", tone.Channels)}";
+                txText.Text = $"{denied}SENDING {tone.Plan.Name.ToUpperInvariant()} on {string.Join(", ", tone.Channels)}";
                 keyHints.Foreground = p.OnStrong;
                 return;
             }
@@ -1757,7 +1760,7 @@ namespace Sidetone.Gui
                 string warn = c.MicMuted ? "     MIC MUTED" : c.NoAudioWarning ? "     NO AUDIO FROM THE MICROPHONE" : string.Empty;
                 txBar.Background = p.Tx;
                 txText.Foreground = p.OnStrong;
-                txText.Text = $"● TRANSMITTING   {on?.Cfg.Name}   {on?.TgText ?? $"tg {t.Talkgroup}"}   {(t.Encrypted ? KeyStore.AlgorithmName(t.AlgorithmId) : "clear")}   " +
+                txText.Text = $"{denied}● TRANSMITTING   {on?.Cfg.Name}   {on?.TgText ?? $"tg {t.Talkgroup}"}   {(t.Encrypted ? KeyStore.AlgorithmName(t.AlgorithmId) : "clear")}   " +
                               $"{DateTime.UtcNow - t.StartedAt:mm\\:ss} / {c.TxLimit:mm\\:ss}{warn}";
                 keyHints.Foreground = p.OnStrong;
                 return;
@@ -1766,10 +1769,9 @@ namespace Sidetone.Gui
             ConsoleChannel focus = c.Channels[c.FocusIndex];
             txBar.Background = p.Panel;
             keyHints.Foreground = p.Dim;
-            string refused = c.RecentRefusal;
             txText.Foreground = refused != null || c.MicMuted || link == LinkState.Down ? p.Tx : link == LinkState.Part ? p.Warn : p.Dim;
             txText.TextWrapping = refused != null ? TextWrapping.Wrap : TextWrapping.NoWrap;
-            txText.Text = offline ? "DEMO: not connected, PTT doesn't transmit" : refused != null ? $"PTT refused: {refused}" : (linkText.Length > 0 ? linkText + "   " : string.Empty) + (focus.IsVoice
+            txText.Text = refused != null ? $"PTT DENIED: {refused}{(offline ? " (demo)" : string.Empty)}" : offline ? "DEMO: not connected, PTT doesn't transmit" : (linkText.Length > 0 ? linkText + "   " : string.Empty) + (focus.IsVoice
                 ? $"PTT transmits on {focus.Cfg.Name} ({focus.TxDescription})"
                 : $"{focus.Cfg.Name}: no transmit on {focus.Cfg.Mode}") + (c.MicMuted ? "     MIC MUTED" : string.Empty);
         }

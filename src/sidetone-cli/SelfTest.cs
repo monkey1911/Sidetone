@@ -487,9 +487,20 @@ B: MSC=10
                   "only inhibit asks to be confirmed");
 
             bool noRefusalYet = tui.RecentRefusal == null;
+            List<string> deniedSounds = new List<string>();
+            tui.localSoundForTest = name => deniedSounds.Add(name);
             tui.OnDevicePtt(true);
             tui.OnDevicePtt(false);
-            Check(noRefusalYet && tui.RecentRefusal == "not connected to the FNE yet", "a refused PTT's reason is kept for the PTT bar");
+            tui.OnDevicePtt(true);       // again at once (a repeating key): one tone
+            tui.OnDevicePtt(false);
+            string deniedOnce = string.Join(",", deniedSounds);
+            Thread.Sleep(700);
+            tui.ToggleTx();             // the Space key and the on-screen button
+            tui.localSoundForTest = null;
+            short[] deniedPcm = DispatchConsole.DeniedPcm();
+            Check(noRefusalYet && tui.RecentRefusal == "not connected to the FNE yet" && deniedOnce == "denied" && deniedSounds.Count == 2 &&
+                  deniedPcm.Length == 4000 && deniedPcm.Max(x => Math.Abs((int)x)) is > 6000 and < 7000,
+                  "PTT denied: the reason is kept for the PTT bar and a half second solid tone is played (once for a repeating key), from a device PTT and the keyboard");
             string text = string.Join("\n", Enumerable.Range(0, 40).Select(y => tui.Render(120, 40).RowText(y)));
             Check(text.Contains("not connected to the FNE yet") && !tui.GlobalMute, "TUI: device PTT while offline is refused in the log; release does nothing");
         }
@@ -1119,7 +1130,7 @@ B: MSC=10
                     }
                     string order = string.Join(",", sounds);
                     wt.HoldToTalk(true);     // the key is still down (or repeats): not again
-                    bool refusedWhileHeld = !wt.Transmitting && wt.SnapshotLog(5).Any(l => l.Contains("let go of PTT first"));
+                    bool refusedWhileHeld = !wt.Transmitting && sounds.Last() == "denied" && wt.SnapshotLog(5).Any(l => l.Contains("let go of PTT first"));
                     wt.HoldToTalk(false);
                     wt.HoldToTalk(true);     // let go and pressed again: keys up
                     bool keysAgain = wt.Transmitting;
@@ -1132,6 +1143,8 @@ B: MSC=10
                     Tui gt = new Tui(cp, sys, TimeSpan.FromSeconds(120), null);
                     gt.sinkForTest = new CaptureSink(new CliPeer(sys, new KeyStore(), verbose: false));
                     gt.consoleRidForTest = 9000004;
+                    List<string> gtSounds = new List<string>();
+                    gt.localSoundForTest = name => gtSounds.Add(name);
                     ConsoleChannel gch = gt.Channels.First(x => x.IsP25 && !x.Encrypted && !x.Cfg.RxOnly);
                     gt.Links[0].TalkgroupsForTest = new List<fnecore.TalkgroupEntry> { new fnecore.TalkgroupEntry { ID = 1, Slot = 1 }, new fnecore.TalkgroupEntry { ID = gch.Tg + 1000, Slot = 1 } };
                     string notThere = gt.StartTx(gch);
@@ -1145,7 +1158,7 @@ B: MSC=10
                     string noTable = gt.StartTx(gch);
                     gt.StopTx(null);
                     var dmrRules = new List<fnecore.TalkgroupEntry> { new fnecore.TalkgroupEntry { ID = 9, Slot = 2 } };
-                    Check(notThere != null && notThere.Contains($"talkgroup {gch.Tg} isn't available on") && toneRefused &&
+                    Check(gtSounds.Contains("denied") && notThere != null && notThere.Contains($"talkgroup {gch.Tg} isn't available on") && toneRefused &&
                           turnedOff != null && turnedOff.Contains("is turned off") && allowed == null && noTable == null &&
                           DispatchConsole.TalkgroupBlocker(dmrRules, 9, true, 1, "DMR FNE")?.Contains("isn't available on TS1") == true &&
                           DispatchConsole.TalkgroupBlocker(dmrRules, 9, true, 2, "DMR FNE") == null &&

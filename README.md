@@ -43,6 +43,7 @@ There are two front ends over the same console:
 - [Audio devices](#audio-devices)
   - [Outputs per tab and channel](#outputs-per-tab-and-channel)
   - [Microphone mute and the no-audio warning](#microphone-mute-and-the-no-audio-warning)
+  - [When PTT is denied](#when-ptt-is-denied)
 - [PTT from hotkeys and scripts](#ptt-from-hotkeys-and-scripts)
 - [PTT devices (desk mics, footswitches, PTT buttons)](#ptt-devices-desk-mics-footswitches-ptt-buttons)
 - [Audio processing](#audio-processing)
@@ -551,6 +552,10 @@ Each tab (zone) and each channel can have its own audio output, for example one 
 `u`, or a PTT device's mute button, mutes the microphone. While it's muted, the title bar shows `MIC MUTED` in red where the level meter is, and the bottom line says so too. PTT still keys up, but sends silence, and the transmit bar shows `MIC MUTED`. Press `u` or the mute button again, or click `MIC MUTED`, to unmute. The mute isn't remembered between runs, so Sidetone always starts unmuted.
 
 If you transmit unmuted and the microphone stays near-silent for two seconds, the log and the transmit bar show `NO AUDIO FROM THE MICROPHONE`. That usually means the wrong input, a mic turned down or unplugged, or a mic with its own mute switch.
+
+### When PTT is denied
+
+When a press of PTT can't transmit, for any reason Sidetone knows (not connected, a receive-only channel, a talkgroup the FNE doesn't carry, a missing key, no microphone, the demo), it plays a solid half-second tone on this device only, and the PTT bar shows **PTT DENIED** and why for 4 seconds (0.42.1 and later; the terminal console has the tone, with the reason in its log). The FNE doesn't tell Sidetone when a site denies a grant, so that can't be shown.
 
 ## PTT from hotkeys and scripts
 

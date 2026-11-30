@@ -163,6 +163,8 @@ namespace Sidetone.Core
 
         /// <summary>Self-test hook: don't start audio players when selecting channels.</summary>
         public bool NoAudio { get; set; }
+        /// <summary>With NoAudio, short local sounds still play on the default output (the demo's PTT denied tone).</summary>
+        public bool LocalSounds { get; set; }
 
         /// <summary>Output and input to use (from --output / --input or the defaults); null means the sound system's defaults, unreported.</summary>
         public AudioSelection Audio { get; set; }
@@ -833,7 +835,7 @@ namespace Sidetone.Core
             string Refuse(string why)
             {
                 AddLog(why);
-                NoteRefusal(why);
+                NoteRefusal(why, target ?? chans[cursor]);
                 return why;
             }
 
@@ -889,13 +891,18 @@ namespace Sidetone.Core
         private string refusal;
         private long refusedAt;
 
-        private void NoteRefusal(string why)
+        /// <summary>A PTT was denied: the reason is kept for the PTT bar, and a solid tone is played here (never sent).</summary>
+        private void NoteRefusal(string why, Chan on = null)
         {
+            long now = Environment.TickCount64;
+            bool soundedJustNow = refusal != null && now - refusedAt < 600;     // a repeating key: one tone at a time
             refusal = why;
-            refusedAt = Environment.TickCount64;
+            refusedAt = now;
+            if (!soundedJustNow)
+                PlayLocal("denied", DeniedPcm(), on);
         }
 
-        /// <summary>Why PTT was refused in the last 4 seconds, or null (the PTT bar shows it: on a phone the log is another page). UI thread.</summary>
+        /// <summary>Why PTT was denied in the last 4 seconds, or null (the PTT bar shows it: on a phone the log is another page). UI thread.</summary>
         public string RecentRefusal => refusal != null && Environment.TickCount64 - refusedAt < 4000 ? refusal : null;
 
         /// <summary>Starts transmitting on a channel without moving the focus to it, or stops the transmission in progress.</summary>
@@ -930,13 +937,18 @@ namespace Sidetone.Core
             if (toneJob != null)
             {
                 AddLog("tones are being sent; PTT ignored");
+                NoteRefusal("tones are being sent", c);
                 return;
             }
             if (Transmitting)
             {
                 deviceHold = txChan == c;       // letting go ends a transmission on this channel only
                 if (txChan != c)
-                    AddLog($"{c.Cfg.Name}: already transmitting on {txChan?.Cfg.Name}");
+                {
+                    string why = $"{c.Cfg.Name}: already transmitting on {txChan?.Cfg.Name}";
+                    AddLog(why);
+                    NoteRefusal(why, c);
+                }
                 return;
             }
             deviceHold = StartTx(c) == null;
@@ -1097,6 +1109,7 @@ namespace Sidetone.Core
                 if (toneJob != null)
                 {
                     AddLog("tones are being sent; PTT ignored");
+                    NoteRefusal("tones are being sent");
                     return;
                 }
                 string reply = PttDown(null);       // a refusal is already in the log
@@ -1171,7 +1184,10 @@ namespace Sidetone.Core
                 return $"ok: already transmitting on {txChan?.Cfg.Name}";
             }
             if (toneJob != null)
+            {
+                NoteRefusal("tones are being sent");
                 return "error: tones are being sent; stop them first";
+            }
             string error = StartTx();
             if (error != null)
                 return $"error: {error}";

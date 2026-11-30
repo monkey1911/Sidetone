@@ -45,7 +45,7 @@ namespace Sidetone.Core
         ** Local sounds
         */
 
-        /// <summary>Gets each local sound's name instead of playing it (self-test): "connect", "disconnect", "warning", "timeout".</summary>
+        /// <summary>Gets each local sound's name instead of playing it (self-test): "connect", "disconnect", "warning", "timeout", "denied".</summary>
         internal Action<string> localSoundForTest;
 
         /// <summary>Connection chimes are played (Settings; on unless turned off).</summary>
@@ -90,6 +90,19 @@ namespace Sidetone.Core
             return pcm;
         }
 
+        /// <summary>The PTT denied tone: a solid 480 Hz half second, lower than the limit's 1 kHz beeps and the talk permit tone.</summary>
+        public static short[] DeniedPcm()
+        {
+            const int rate = 8000, length = rate / 2, fade = 48;
+            short[] pcm = new short[length];
+            for (int i = 0; i < length; i++)
+            {
+                double envelope = Math.Min(1.0, Math.Min(i, length - 1 - i) / (double)fade);
+                pcm[i] = (short)Math.Round(Math.Sin(2 * Math.PI * 480 * i / rate) * 0.2 * envelope * short.MaxValue);
+            }
+            return pcm;
+        }
+
         /// <summary>Plays a short sound on this computer only (never sent): on a channel's speaker, or the default output.</summary>
         private void PlayLocal(string name, short[] pcm, Chan on = null)
         {
@@ -98,7 +111,7 @@ namespace Sidetone.Core
                 localSoundForTest(name);
                 return;
             }
-            if (NoAudio)
+            if (NoAudio && !LocalSounds)
                 return;
             IAudioOutput open = on?.Sink;
             if (open != null)
@@ -106,7 +119,7 @@ namespace Sidetone.Core
                 open.Write(pcm);
                 return;
             }
-            string device = on != null ? OutputFor(on) : Audio?.OutputTarget;
+            string device = NoAudio ? null : on != null ? OutputFor(on) : Audio?.OutputTarget;
             Task.Run(() =>
             {
                 IAudioOutput output = null;

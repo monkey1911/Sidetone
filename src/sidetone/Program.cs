@@ -930,11 +930,11 @@ namespace Sidetone.Gui
                 dw3.View.ActiveConsole.HoldToTalk(true);
                 dw3.View.ActiveConsole.HoldToTalk(false);
                 dw3.View.RefreshNow();
-                bool demoRefused = dw3.View.TxBarText.StartsWith("DEMO:", StringComparison.Ordinal) && dw3.View.ActiveConsole.RecentRefusal == "not connected to the FNE yet";
+                bool demoRefused = dw3.View.TxBarText == "PTT DENIED: not connected to the FNE yet (demo)" && dw3.View.ActiveConsole.RecentRefusal == "not connected to the FNE yet";
                 dw3.Close();
                 Check(notBefore && named && unnamed && allowed, "device: a PTT key pressed while not allowed brings up the offer by maker; nothing changes until Allow, which tells the platform");
                 Check(offered && notAgain, "device: Not now takes the offer away, leaves the key off and is remembered");
-                Check(demoBar && demoRefused, "PTT bar: the demo says PTT doesn't transmit, and a refused PTT leaves its reason for the bar");
+                Check(demoBar && demoRefused, "PTT bar: the demo says PTT doesn't transmit, and a refused PTT shows PTT DENIED and why");
 
                 // recordings: Instant recall's button opens the Recordings box, which hands calls to the share sheet
                 string recDir = Path.Combine(Path.GetTempPath(), $"sidetone-share-{Environment.ProcessId}");
