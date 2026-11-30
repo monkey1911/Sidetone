@@ -312,6 +312,7 @@ namespace Sidetone.Core
                 link.Peer.Status += m => AddLog(Tagged(l, m));
                 link.Peer.P25Frame += e => OnFrame(l, e);
                 link.Peer.DmrFrame += e => OnDmrFrame(l, e);
+                link.Peer.TrafficRejected += (dmr, tg, slot) => PostToUi(() => OnTrafficRejected(l, dmr, tg, slot));
                 link.Peer.P25Control += (lco, src, dst, tsbk) => OnP25Control(l, lco, src, dst, tsbk);
                 link.Peer.Aliases = link.Aliases;
             }

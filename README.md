@@ -555,7 +555,7 @@ If you transmit unmuted and the microphone stays near-silent for two seconds, th
 
 ### When PTT is denied
 
-When a press of PTT can't transmit, for any reason Sidetone knows (not connected, a receive-only channel, a talkgroup the FNE doesn't carry, a missing key, no microphone, the demo), it plays a solid half-second tone on this device only, and the PTT bar shows **PTT DENIED** and why for 4 seconds (0.42.1 and later; the terminal console has the tone, with the reason in its log). The FNE doesn't tell Sidetone when a site denies a grant, so that can't be shown.
+When a press of PTT can't transmit, for any reason Sidetone knows (not connected, a receive-only channel, a talkgroup the FNE doesn't carry, a missing key, no microphone, the demo), it plays a solid half-second tone on this device only, and the PTT bar shows **PTT DENIED** and why for 4 seconds (0.42.1 and later; the terminal console has the tone, with the reason in its log). The FNE can reject a call too (In-Call Control): a transmission it rejects is stopped, with the same tone and *the FNE rejected the call* (it gives no reason). dvmhost's FNE always does this for the wrong encryption on a strapped talkgroup and for a call with priority taking over; for radio IDs and talkgroups it doesn't permit, and call collisions, only with `enableRIDInCallCtrl: true` in its configuration (it's off by default). When a site denies the grant, the FNE doesn't tell Sidetone, so that can't be shown.
 
 ## PTT from hotkeys and scripts
 

@@ -8,6 +8,7 @@
 *  - the transmit time limit's countdown: a short beep each second for the last 10 seconds and a long one
 *    when it cuts off, on the transmitting channel's speaker, never sent; then PTT has to be let go before a
 *    held key, button or desk mic keys up again (MainWindow.TransmitTimeout, OperatorPttTimeout);
+*  - the FNE rejecting a transmission (In-Call Control): it's stopped, and shown and heard as PTT denied;
 *  - connection chimes: a rising chime when a system connects, the same notes falling when it drops.
 */
 
@@ -182,7 +183,7 @@ namespace Sidetone.Core
 
         private int lastLimitWarning = -1;
 
-        /// <summary>The time limit ended a transmission; a held PTT has to be let go before it keys up again.</summary>
+        /// <summary>The time limit (or the FNE) ended a transmission; a held PTT has to be let go before it keys up again.</summary>
         internal bool limitLatched;
 
         /// <summary>The time limit, with its countdown (called from Housekeeping).</summary>
@@ -198,6 +199,7 @@ namespace Sidetone.Core
                 bool wasHeld = deviceHold || holdSession != null;
                 StopTx($"{txLimit.TotalSeconds:F0} s transmit limit reached");
                 limitLatched = wasHeld;
+                latchWhy = "let go of PTT first: the transmit limit ended the last transmission";
                 PlayLocal("timeout", LimitBeepPcm(cutOff: true), on);
                 lastLimitWarning = -1;
                 return;
@@ -210,16 +212,38 @@ namespace Sidetone.Core
             }
         }
 
-        /// <summary>A held PTT pressed again after the time limit: refused until it has been let go (logged once).</summary>
+        private string latchWhy;
+        private long rejectedAt = long.MinValue / 2;
+
+        /// <summary>
+        /// The FNE rejected our transmission: a radio ID or talkgroup it doesn't permit, the wrong encryption for the
+        /// talkgroup, a collision, or a call with priority taking over (it doesn't say which). dvmhost's fne sends it for
+        /// each frame it drops, so ones that arrive just after the stop belong to the call that was stopped. UI thread.
+        /// </summary>
+        internal void OnTrafficRejected(FneLink link, bool dmr, uint tg, byte slot)
+        {
+            Chan c = txChan;
+            if (!Transmitting || c == null || c.Link != link || c.IsDmr != dmr || c.Tg != tg || (dmr && slot != 0 && slot != c.Slot) ||
+                Environment.TickCount64 - rejectedAt < 500)
+                return;
+            rejectedAt = Environment.TickCount64;
+            bool wasHeld = deviceHold || holdSession != null;
+            StopTx("the FNE rejected the call");
+            limitLatched = wasHeld;
+            latchWhy = "let go of PTT first: the FNE rejected the last transmission";
+            NoteRefusal($"{c.Cfg.Name}: the FNE rejected the call", c);
+        }
+
+        /// <summary>A held PTT pressed again after the time limit (or the FNE's rejection): refused until it has been let go (logged once).</summary>
         private bool HeldPttRefused()
         {
             if (!limitLatched)
                 return false;
-            NoteRefusal("let go of PTT first: the transmit limit ended the last transmission");
+            NoteRefusal(latchWhy);
             if (!limitLatchLogged)
             {
                 limitLatchLogged = true;
-                AddLog("let go of PTT first: the transmit limit ended the last transmission");
+                AddLog(latchWhy);
             }
             return true;
         }

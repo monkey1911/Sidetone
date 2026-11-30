@@ -55,6 +55,9 @@ namespace Sidetone.Core
         /// <summary>A DMR packet from the network (group or private; the console picks what it listens to).</summary>
         public event Action<DMRDataReceivedEvent> DmrFrame;
 
+        /// <summary>The FNE rejected what this peer is sending (In-Call Control, reject traffic): DMR or P25, talkgroup, DMR slot (1 or 2; 0 = either). Network thread.</summary>
+        public event Action<bool, uint, byte> TrafficRejected;
+
         /// <summary>
         /// Raised for every P25 control message (TSDU): LCO, header source and destination, and the decoded 12-byte
         /// TSBK (null if it couldn't be decoded). The receiver decides what concerns it: a radio's reply to a radio
@@ -101,12 +104,22 @@ namespace Sidetone.Core
             // key requests identify the requesting radio; the console uses its configured RID
             uint.TryParse(system.Rid, out consoleRid);
 
+            fne.P25InCallControl += (s, e) => OnInCallControl(false, e.DstId, 0, e.Command);
+            fne.DMRInCallControl += (s, e) => OnInCallControl(true, e.DstId, e.Slot, e.Command);
+
             fne.Logger = (LogLevel level, string message) =>
             {
                 // fnecore levels are flags (INFO 0, WARNING 1, ERROR 2, DEBUG 4, FATAL 8): show all but DEBUG unless verbose
                 if (level != LogLevel.DEBUG || verbose)
                     Status?.Invoke($"fne {level}: {message}");
             };
+        }
+
+        /// <summary>In-Call Control from the FNE: only "reject traffic" concerns a console (the rest is DMR radio power control).</summary>
+        internal void OnInCallControl(bool dmr, uint tg, byte slot, byte command)
+        {
+            if (command == Constants.NET_ICC_REJECT_TRAFFIC)
+                TrafficRejected?.Invoke(dmr, tg, slot);
         }
 
         /// <summary>

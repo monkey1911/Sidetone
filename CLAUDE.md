@@ -478,7 +478,10 @@ every release on the air and on their hardware after publishing it.
 - A one-voice-channel site (the owner's hotspot) can't carry a patch's source and target at once:
   whichever talkgroup is granted first holds the channel, and the other's grant is denied. dvmhost
   grants a network grant demand without checking affiliations (the FNE decides what reaches a
-  site). The FNE doesn't tell the peer about a denied grant.
+  site). A site's denial isn't passed back to the
+  peer. The FNE's own rejections are, as In-Call Control (R06A00 `writePeerICC`, REJECT_TRAFFIC; fnecore `P25InCallControl`/
+  `DMRInCallControl`; `OnTrafficRejected` since 0.42.1): always for strapping mismatches and priority takeover, and with
+  `enableRIDInCallCtrl` (default false) for RID/TG ACLs and collisions. Never on TDUs. Read in the source, untested live.
 - **A new peer ID gets no keys until CTRS's FNE has pulled its peer list from myCTRS.** Until then the
   FNE ignores the peer's key requests without a reply (Sidetone logs "requested … key" and nothing comes
   back). Found 2026-11-23 with a tester's Mac (peer 63007, RID 99508): the next try got its keys. Ask how

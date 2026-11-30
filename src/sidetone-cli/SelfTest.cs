@@ -1139,6 +1139,43 @@ B: MSC=10
                           $"transmit limit: a beep each second for the last seconds and a long one at the cut-off ({order}), heard locally; a held PTT has to be let go before it keys up again");
                     wt.Shutdown();
 
+                    // the FNE rejecting the call (In-Call Control)
+                    Tui rj = new Tui(cp, sys, TimeSpan.FromSeconds(120), null);
+                    CaptureSink rejOut = new CaptureSink(new CliPeer(sys, new KeyStore(), verbose: false));
+                    rj.sinkForTest = rejOut;
+                    rj.consoleRidForTest = 9000005;
+                    List<string> rejSounds = new List<string>();
+                    rj.localSoundForTest = name => rejSounds.Add(name);
+                    ConsoleChannel rch = rj.Channels.First(x => x.IsP25 && !x.Encrypted && !x.Cfg.RxOnly);
+                    rj.SetFocus(rj.chans.IndexOf(rch));
+                    rj.OnTrafficRejected(rch.Link, false, rch.Tg, 0);       // nothing being sent
+                    rj.HoldToTalk(true);
+                    rj.OnTrafficRejected(rch.Link, false, rch.Tg + 1, 0);   // another talkgroup, and DMR
+                    rj.OnTrafficRejected(rch.Link, true, rch.Tg, 1);
+                    bool stillOn = rj.Transmitting && rejSounds.Count == 0 && rj.RecentRefusal == null;
+                    rj.OnTrafficRejected(rch.Link, false, rch.Tg, 0);
+                    bool stoppedByFne = !rj.Transmitting && rejSounds.SequenceEqual(new[] { "denied" }) && rj.RecentRefusal == $"{rch.Cfg.Name}: the FNE rejected the call" &&
+                                        rejOut.TduCount >= 2 && rj.SnapshotLog(5).Any(l => l.Contains("(the FNE rejected the call)"));
+                    rj.HoldToTalk(true);    // still held, or repeating: not again
+                    bool heldOff = !rj.Transmitting && rj.SnapshotLog(5).Any(l => l.Contains("the FNE rejected the last transmission"));
+                    rj.HoldToTalk(false);
+                    rj.HoldToTalk(true);
+                    rj.OnTrafficRejected(rch.Link, false, rch.Tg, 0);       // a late one for the stopped call
+                    bool lateIgnored = rj.Transmitting;
+                    Thread.Sleep(600);
+                    rj.OnTrafficRejected(rch.Link, false, rch.Tg, 0);
+                    bool againStopped = !rj.Transmitting;
+                    rj.Shutdown();
+                    CliPeer icc = new CliPeer(sys, new KeyStore(), verbose: false);
+                    List<string> iccSeen = new List<string>();
+                    icc.TrafficRejected += (dmr, tg, slot) => iccSeen.Add($"{dmr} {tg} {slot}");
+                    icc.OnInCallControl(false, 505, 0, 0x00);
+                    icc.OnInCallControl(true, 505, 1, 0xD2);
+                    icc.OnInCallControl(false, 505, 0, 0x01);
+                    icc.OnInCallControl(true, 9, 2, 0x01);
+                    Check(stillOn && stoppedByFne && heldOff && lateIgnored && againStopped && iccSeen.SequenceEqual(new[] { "False 505 0", "True 9 2" }),
+                          "the FNE rejecting the call: it's stopped with the denied tone and the reason, for this system, mode and talkgroup only; a held PTT has to be let go first");
+
                     // the talkgroup check: only on a talkgroup the FNE announced (any, when it hasn't announced one)
                     Tui gt = new Tui(cp, sys, TimeSpan.FromSeconds(120), null);
                     gt.sinkForTest = new CaptureSink(new CliPeer(sys, new KeyStore(), verbose: false));
@@ -3713,6 +3750,15 @@ zones:
                 bool lOn = lc.Transmitting;
                 Thread.Sleep(1300);
                 lc.Housekeeping();
+                bool limitDone = !lc.Transmitting;
+                ConsoleChannel wideRej = lc.Channels.First(c => c.Cfg.Name == "Wide");
+                lc.localSoundForTest = _ => { };
+                lc.StartTx(wideRej);
+                lc.OnTrafficRejected(wideRej.Link, true, wideRej.Tg, (byte)(3 - wideRej.Slot));
+                lc.OnTrafficRejected(wideRej.Link, false, wideRej.Tg, 0);
+                bool otherSlot = lc.Transmitting;
+                lc.OnTrafficRejected(wideRej.Link, true, wideRej.Tg, wideRej.Slot);
+                Check(limitDone && otherSlot && !lc.Transmitting, "DMR transmit: the FNE rejecting the call stops it, on its own timeslot only");
                 Check(lStart == null && lOn && !lc.Transmitting && lc.SnapshotLog(10).Any(l => l.Contains("1 s transmit limit reached")),
                       "DMR transmit: the transmit time limit stops a DMR transmission");
                 lc.Shutdown();
