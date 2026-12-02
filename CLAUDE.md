@@ -8,7 +8,11 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
 
 ## State at hand-off (2026-11-16)
 
-- Version **0.43.0** on `main` (set once, in `src/Directory.Build.props`): PTT that says why. A press of PTT that can't
+- Version **0.43.1** on `main` (set once, in `src/Directory.Build.props`): fixes from an audit. Go offline reloads the
+  settings file before saving `Offline` (it saved the window's copy over the one the closing console had just written, losing
+  the session's volumes, listening and tabs; Go online already reloaded); no denied tone while transmitting (another
+  channel's PTT pressed then: on screen only, the open mic would send it); the local tones share `DispatchConsole.Sine`.
+  0.43.0: PTT that says why. A press of PTT that can't
   transmit plays a solid 480 Hz half second locally and shows `PTT DENIED: why` in the PTT bar for 4 s
   (`NoteRefusal`/`RecentRefusal`, `DeniedPcm`; the demo too, through `LocalSounds`; the TUI has the tone). The demo's bar says
   it doesn't transmit. The FNE rejecting our call (In-Call Control, below) stops it (`OnTrafficRejected`; not tones,
