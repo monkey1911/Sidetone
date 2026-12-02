@@ -782,17 +782,7 @@ namespace Sidetone.Core
         /// <summary>
         /// The Windows console's talk permit tone: 50 ms of 1200 Hz at 20 % with 10 ms fades.
         /// </summary>
-        public static short[] TalkPermitPcm()
-        {
-            const int rate = 8000, samples = rate * 50 / 1000, fade = rate * 10 / 1000;
-            short[] pcm = new short[samples];
-            for (int i = 0; i < samples; i++)
-            {
-                double env = i < fade ? (double)i / fade : i >= samples - fade ? (double)(samples - i - 1) / fade : 1.0;
-                pcm[i] = (short)(Math.Sin(2 * Math.PI * 1200.0 * i / rate) * 0.20 * env * short.MaxValue);
-            }
-            return pcm;
-        }
+        public static short[] TalkPermitPcm() => Sine(1200, 400, 0.2, 80);
 
         public void RequestKey(Chan c)
         {
@@ -895,11 +885,12 @@ namespace Sidetone.Core
         /// <summary>A PTT was denied: the reason is kept for the PTT bar, and a solid tone is played here (never sent).</summary>
         private void NoteRefusal(string why, Chan on = null)
         {
+            bool micOpen = Transmitting;      // a tone now would be picked up by the microphone and sent: on screen only
             long now = Environment.TickCount64;
             bool soundedJustNow = refusal != null && now - refusedAt < 600;     // a repeating key: one tone at a time
             refusal = why;
             refusedAt = now;
-            if (!soundedJustNow)
+            if (!soundedJustNow && !micOpen)
                 PlayLocal("denied", DeniedPcm(), on);
         }
 

@@ -1320,14 +1320,14 @@ namespace Sidetone.Gui
             string path = currentPath, system = currentSystem;
             DebugLog.Mark("console", $"going offline from {system}");
             CloseConsole();
-            if (!offline)
+            if (!offline && settingsPath != null)
             {
+                appSettings = AppSettings.Load(settingsPath, out _);    // the console just saved its own copy (volumes, listening, tabs)
                 appSettings.Offline = true;
-                if (settingsPath != null)
-                {
-                    try { appSettings.Save(settingsPath); } catch { /* not worth stopping for */ }
-                }
+                try { appSettings.Save(settingsPath); } catch { /* not worth stopping for */ }
             }
+            else if (!offline)
+                appSettings.Offline = true;
             ShowOffline(path, system);
             ApplyTheme();
         }

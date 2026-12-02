@@ -63,43 +63,27 @@ namespace Sidetone.Core
         {
             double amplitude = 0.2 * Math.Pow(10, levelDb / 20.0);
             double[] notes = connected ? new[] { 784.0, 988.0, 1175.0 } : new[] { 1175.0, 988.0, 784.0 };
-            const int rate = 8000, tone = 800, gap = 240, fade = 48;     // 100 ms notes, 30 ms apart, 6 ms fades
+            const int tone = 800, gap = 240;     // 100 ms notes, 30 ms apart, 6 ms fades
             short[] pcm = new short[notes.Length * tone + (notes.Length - 1) * gap];
             for (int n = 0; n < notes.Length; n++)
-            {
-                int at = n * (tone + gap);
-                for (int i = 0; i < tone; i++)
-                {
-                    double envelope = Math.Min(1.0, Math.Min(i, tone - 1 - i) / (double)fade);
-                    pcm[at + i] = (short)Math.Round(Math.Sin(2 * Math.PI * notes[n] * i / rate) * amplitude * envelope * short.MaxValue);
-                }
-            }
+                Sine(notes[n], tone, amplitude, 48).CopyTo(pcm, n * (tone + gap));
             return pcm;
         }
 
         /// <summary>A 1 kHz beep for the time limit's countdown (0.1 s) and cut-off (1 s), as the Windows console's.</summary>
-        public static short[] LimitBeepPcm(bool cutOff)
-        {
-            const int rate = 8000, fade = 48;
-            int length = cutOff ? rate : rate / 10;
-            short[] pcm = new short[length];
-            for (int i = 0; i < length; i++)
-            {
-                double envelope = Math.Min(1.0, Math.Min(i, length - 1 - i) / (double)fade);
-                pcm[i] = (short)Math.Round(Math.Sin(2 * Math.PI * 1000 * i / rate) * 0.2 * envelope * short.MaxValue);
-            }
-            return pcm;
-        }
+        public static short[] LimitBeepPcm(bool cutOff) => Sine(1000, cutOff ? 8000 : 800, 0.2, 48);
 
         /// <summary>The PTT denied tone: a solid 480 Hz half second, lower than the limit's 1 kHz beeps and the talk permit tone.</summary>
-        public static short[] DeniedPcm()
+        public static short[] DeniedPcm() => Sine(480, 4000, 0.2, 48);
+
+        /// <summary>A sine at 8 kHz: <paramref name="samples"/> long, <paramref name="level"/> of full scale, faded in and out over <paramref name="fade"/> samples.</summary>
+        internal static short[] Sine(double hz, int samples, double level, int fade)
         {
-            const int rate = 8000, length = rate / 2, fade = 48;
-            short[] pcm = new short[length];
-            for (int i = 0; i < length; i++)
+            short[] pcm = new short[samples];
+            for (int i = 0; i < samples; i++)
             {
-                double envelope = Math.Min(1.0, Math.Min(i, length - 1 - i) / (double)fade);
-                pcm[i] = (short)Math.Round(Math.Sin(2 * Math.PI * 480 * i / rate) * 0.2 * envelope * short.MaxValue);
+                double envelope = Math.Min(1.0, Math.Min(i, samples - 1 - i) / (double)fade);
+                pcm[i] = (short)Math.Round(Math.Sin(2 * Math.PI * hz * i / 8000) * level * envelope * short.MaxValue);
             }
             return pcm;
         }

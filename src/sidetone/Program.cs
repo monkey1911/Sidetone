@@ -1048,6 +1048,35 @@ namespace Sidetone.Gui
                       "welcome: Try the demo shows the demo system (offline, nothing saved), and Leave demo goes back to the welcome view");
                 ww.Close();
 
+                // Go offline keeps what the console saved as it closed (it used to save the window's older copy over it)
+                string onlineSettings = Path.Combine(demoDir, "online.json"), onlineCodeplug = Path.Combine(demoDir, "online.yml");
+                string stateBefore = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+                Environment.SetEnvironmentVariable("XDG_STATE_HOME", demoDir);     // its call history goes here, not the real one
+                File.Copy(DemoCodeplug.Write(), onlineCodeplug, true);
+                MainWindow wo = new MainWindow(new GuiOptions { Codeplug = onlineCodeplug, SettingsFile = onlineSettings, NoLog = true, NoSocket = true, NoNotify = true });
+                bool keptVolume = false;
+                try
+                {
+                    wo.Show();
+                    Dispatcher.UIThread.RunJobs();
+                    DispatchConsole live = wo.View.ActiveConsole;
+                    ConsoleChannel turnedUp = live?.Channels.FirstOrDefault(ch => ch.IsVoice);
+                    if (turnedUp != null)
+                    {
+                        live.Louder(turnedUp);
+                        wo.View.GoOffline();
+                        AppSettings saved = AppSettings.Load(onlineSettings, out _);
+                        keptVolume = wo.View.IsOffline && saved.Offline == true &&
+                                     saved.Systems.Values.Any(sys => sys.Channels.Values.Any(ch => Math.Abs(ch.Gain - 1.25) < 0.001));
+                    }
+                }
+                finally
+                {
+                    wo.Close();
+                    Environment.SetEnvironmentVariable("XDG_STATE_HOME", stateBefore);
+                }
+                Check(keptVolume, "Go offline keeps the settings the console saved as it closed (a channel turned up stays up)");
+
                 // a remembered codeplug: the welcome view shown twice in one run (0.40.4 crashed the second time, its
                 // Recent row's button added to a new row while still in the old one)
                 string recentSettings = Path.Combine(demoDir, "recent.json");

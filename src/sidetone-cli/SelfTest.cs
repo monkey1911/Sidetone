@@ -1166,6 +1166,20 @@ B: MSC=10
                     rj.OnTrafficRejected(rch.Link, false, rch.Tg, 0);
                     bool againStopped = !rj.Transmitting;
                     rj.Shutdown();
+                    // pressing another channel's PTT while transmitting: denied on screen, but no tone (the microphone would send it)
+                    Tui mo = new Tui(cp, sys, TimeSpan.FromSeconds(120), null) { NoAudio = true };
+                    mo.sinkForTest = new CaptureSink(new CliPeer(sys, new KeyStore(), verbose: false));
+                    mo.consoleRidForTest = 9000006;
+                    List<string> moSounds = new List<string>();
+                    mo.localSoundForTest = name => moSounds.Add(name);
+                    ConsoleChannel moClear = mo.Channels.First(x => x.IsP25 && !x.Encrypted && !x.Cfg.RxOnly);
+                    List<ConsoleChannel> txable = new List<ConsoleChannel> { moClear, mo.Channels.First(x => x.IsP25 && x != moClear) };     // the other may be encrypted: refused before its key matters
+                    mo.StartTx(txable[0]);
+                    mo.HoldToTalkOn(txable[1], true);
+                    bool quietDenial = txable.Count == 2 && mo.Transmitting && mo.RecentRefusal?.Contains("already transmitting") == true && moSounds.Count == 0;
+                    mo.StopTx(null);
+                    mo.Shutdown();
+                    Check(quietDenial, "PTT denied while transmitting on another channel: shown, but no tone, which the open microphone would send");
                     CliPeer icc = new CliPeer(sys, new KeyStore(), verbose: false);
                     List<string> iccSeen = new List<string>();
                     icc.TrafficRejected += (dmr, tg, slot) => iccSeen.Add($"{dmr} {tg} {slot}");
