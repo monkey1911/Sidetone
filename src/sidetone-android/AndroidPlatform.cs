@@ -94,6 +94,10 @@ namespace Sidetone.Droid
         public bool OnKey(KeyEvent e)
         {
             int number = KeyId(e);
+            // a key the phone itself names PTT (Sonim's 289, which its firmware hands to the app in front as a key, not a broadcast):
+            // a hardware key can't be sent by another app, so it needs neither learning nor Device PTT key
+            if (learning == null && pttKey == null && KeyEvent.KeyCodeToString(e.KeyCode) == "KEYCODE_PTT")
+                return PttKey(e.Action == KeyEventActions.Down, e.RepeatCount);
             // a learned PTT key wins over the keypad view's use of the same key
             if (learning == null && number != pttKey && KeypadOnly && App.SingleView is ConsoleView view && ConsoleView.KeypadKeyFor(KeyEvent.KeyCodeToString(e.KeyCode)) is KeypadKey pad)
             {

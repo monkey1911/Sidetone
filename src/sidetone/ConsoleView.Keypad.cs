@@ -335,9 +335,12 @@ namespace Sidetone.Gui
             Palette p = palette;
             DispatchConsole c = console;
             if (kpMenuOpen && kpMenuForConsole != (c != null))
+            {
                 kpMenuOpen = false;     // a codeplug opened (the file picker finishes later) or the console closed: that Menu is out of date
-            if (c == null && !kpMenuOpen)
-                OpenKeypadMenu();
+                kpMenuIndex = 0;
+            }
+            if (c == null)
+                OpenKeypadMenu(kpMenuIndex);    // the welcome Menu follows what changed (a codeplug remembered, gone offline), keeping its row
 
             keypadRoot.Background = p.Window;
             kpHeader.Background = p.Panel;
