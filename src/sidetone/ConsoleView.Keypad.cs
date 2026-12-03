@@ -44,6 +44,7 @@ namespace Sidetone.Gui
         private ScrollViewer kpMenuScroll;
         private Border kpHeader;
 
+        private bool kpLearning;
         private bool kpMenuOpen, kpMenuForConsole;
         private int kpMenuIndex;
         private readonly List<(string Label, Func<bool> Run)> kpMenu = new List<(string, Func<bool>)>();
@@ -297,6 +298,8 @@ namespace Sidetone.Gui
                 kpMenu.Add((c.MicMuted ? "Microphone: MUTED" : "Microphone: on", () => { c.ToggleMicMute(); return true; }));
                 kpMenu.Add((c.MicMonitor ? "Mic check: on" : "Mic check: off", () => { c.ToggleMicMonitor(); return true; }));
                 bool device = appSettings.PttFromBroadcasts == true, wake = appSettings.WakeOnCall != false, screen = appSettings.KeepScreenOn == true;
+                if (GuiPlatform.Current != null)
+                    kpMenu.Add((kpLearning ? "PTT key: press it now…" : $"PTT key: {(appSettings.HardwarePttKey is int key ? SettingsOverlay.KeyLabel(appSettings.HardwarePttKeyName, key) : "none")}", () => { LearnKeypadPttKey(); return true; }));
                 kpMenu.Add(($"Device PTT key: {(device ? "on" : "off")}", () => { ApplyDeviceSetting(s => s.PttFromBroadcasts = device ? null : true); return true; }));
                 kpMenu.Add(($"Wake on call: {(wake ? "on" : "off")}", () => { ApplyDeviceSetting(s => s.WakeOnCall = wake ? false : null); return true; }));
                 kpMenu.Add(($"Keep screen on: {(screen ? "on" : "off")}", () => { ApplyDeviceSetting(s => s.KeepScreenOn = screen ? null : true); return true; }));
@@ -306,6 +309,20 @@ namespace Sidetone.Gui
             kpMenuIndex = Math.Clamp(index, 0, Math.Max(0, kpMenu.Count - 1));
             kpMenuOpen = true;
             kpMenuForConsole = c != null;
+        }
+
+        /// <summary>The next key pressed becomes PTT (a phone whose own PTT key is kept for its maker's PTT app: Sonim's SOS key works).</summary>
+        private void LearnKeypadPttKey()
+        {
+            kpLearning = true;
+            GuiPlatform.Current.LearnPttKey((code, name) =>
+            {
+                kpLearning = false;
+                ApplyDeviceSetting(s => { s.HardwarePttKey = code; s.HardwarePttKeyName = name; });
+                if (kpMenuOpen && console != null)
+                    OpenKeypadMenu(kpMenuIndex);
+                RefreshNow();
+            });
         }
 
         private void ApplyDeviceSetting(Action<AppSettings> change)

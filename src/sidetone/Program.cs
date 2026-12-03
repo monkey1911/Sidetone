@@ -1111,6 +1111,25 @@ namespace Sidetone.Gui
                 kc.CancelTones();
                 Check(menuOpen && menuWraps && toggled && menuClosed && alertSent,
                       "keypad: the centre soft key opens the Menu; up/down move round it, OK runs a row (Device PTT key turns on, an alert tone goes), Back closes it");
+
+                FakeDevice kpDevice = new FakeDevice();
+                GuiPlatform.Current = kpDevice;
+                try
+                {
+                    Key(PhysicalKey.F2);
+                    int learnRow = kv.KeypadMenu.ToList().FindIndex(m => m.StartsWith("PTT key: ", StringComparison.Ordinal));
+                    bool noneYet = learnRow >= 0 && kv.KeypadMenu[learnRow] == "PTT key: none";
+                    for (int i = 0; i < learnRow; i++)
+                        Key(PhysicalKey.ArrowDown);
+                    Key(PhysicalKey.Enter);
+                    bool asks = kv.KeypadMenu?[learnRow] == "PTT key: press it now…" && kpDevice.Learning != null;
+                    kpDevice.Learning(291, "KEYCODE_SOS");
+                    bool learnedSos = kv.KeypadMenu?[learnRow] == "PTT key: Sos" && kc.Settings.HardwarePttKey == 291 && kpDevice.AppliedKey == 291;
+                    Key(PhysicalKey.Escape);
+                    Check(noneYet && asks && learnedSos,
+                          "keypad: the Menu's PTT key row learns the next key pressed (a Sonim's SOS key), saves it and tells the platform");
+                }
+                finally { GuiPlatform.Current = null; }
                 kw.Close();
             }
 
