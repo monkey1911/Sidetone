@@ -71,6 +71,10 @@ namespace Sidetone.Droid
         ** The hardware PTT key
         */
 
+        /// <summary>No touchscreen (a keypad flip phone such as the Sonim XP3plus): the console is run from the keys.</summary>
+        public bool KeypadOnly => keypadOnly ??= AppContext.PackageManager?.HasSystemFeature(PackageManager.FeatureTouchscreen) == false;
+        private bool? keypadOnly;
+
         public void LearnPttKey(Action<int, string> learned) => learning = learned;
 
         public void CancelLearn() => learning = null;
@@ -89,6 +93,8 @@ namespace Sidetone.Droid
         public bool OnKey(KeyEvent e)
         {
             int number = KeyId(e);
+            if (KeypadOnly && e.RepeatCount == 0)
+                Android.Util.Log.Info(LogTag, $"key {e.Action} {number} {KeyEvent.KeyCodeToString(e.KeyCode)} scan {e.ScanCode} from {e.Device?.Name}");
             if (learning != null && e.Action == KeyEventActions.Down && !Reserved((Keycode)number))
             {
                 Action<int, string> done = learning;
