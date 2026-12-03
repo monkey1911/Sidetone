@@ -15,6 +15,8 @@ namespace Sidetone.Gui
     {
         public string Codeplug, SystemName, Output, Input, PttDevice, PttButton, MuteButton, Socket, LogFile, Theme, Screenshot, SettingsFile, Show, KeyFile;
         public bool NoSocket, Wayland, Demo, NoSettings, SelfCheck, NoNotify, NoProcessing, NoLog;
+        /// <summary>The keypad view, as on a phone without a touchscreen (--keypad: for trying it and screenshots).</summary>
+        public bool Keypad;
         public string RecordDir;
         /// <summary>Given on the command line; null leaves it to the saved settings.</summary>
         public bool? SpaceToggle;
@@ -61,12 +63,13 @@ namespace Sidetone.Gui
                     case "--no-settings": o.NoSettings = true; break;
                     case "--wayland": o.Wayland = true; break;
                     case "--demo": o.Demo = true; break;
+                    case "--keypad": o.Keypad = true; break;
                     case "--screenshot": o.Screenshot = Next(); break;
                     case "--selfcheck": o.SelfCheck = true; break;
                     case "--show":
                         o.Show = Next().ToLowerInvariant();
-                        if (o.Show is not ("page" or "digital" or "radio" or "settings" or "keyfile" or "patch" or "recall" or "recordings" or "tones" or "tabs" or "outputs" or "announce" or "calls" or "log" or "more" or "offline" or "pttprompt"))
-                            throw new ArgumentException("--show must be page, digital, radio, settings, keyfile, patch, recall, recordings, tabs, outputs, announce, calls, log, more, offline or pttprompt");
+                        if (o.Show is not ("page" or "digital" or "radio" or "settings" or "keyfile" or "patch" or "recall" or "recordings" or "tones" or "tabs" or "outputs" or "announce" or "calls" or "log" or "more" or "offline" or "pttprompt" or "keypadmenu"))
+                            throw new ArgumentException("--show must be page, digital, radio, settings, keyfile, patch, recall, recordings, tabs, outputs, announce, calls, log, more, offline, pttprompt or keypadmenu");
                         break;
                     case "--space":
                     {
@@ -92,7 +95,7 @@ namespace Sidetone.Gui
                     {
                         string[] wh = Next().ToLowerInvariant().Split('x');
                         if (wh.Length != 2 || !int.TryParse(wh[0], out o.Width) || !int.TryParse(wh[1], out o.Height) ||
-                            o.Width < 320 || o.Height < 300 || o.Width > 4000 || o.Height > 3000)
+                            o.Width < 240 || o.Height < 240 || o.Width > 4000 || o.Height > 3000)
                             throw new ArgumentException("--size must look like 1280x800");
                         break;
                     }

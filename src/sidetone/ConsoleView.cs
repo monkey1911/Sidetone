@@ -332,6 +332,7 @@ namespace Sidetone.Gui
                 case "more": ShowPage(NarrowPage.More); break;
                 case "offline": GoOffline(); break;
                 case "pttprompt": PttKeyDetected("Sonim"); break;
+                case "keypadmenu": KeypadPress(KeypadKey.SoftCentre); break;
             }
         }
 
@@ -565,6 +566,7 @@ namespace Sidetone.Gui
             root.Children.Add(announceBox.Root);
             root.Children.Add(keyBox.Root);
             boxes.AddRange(new[] { overlay.Root, settingsBox.Root, patchBox.Root, recallBox.Root, recordingsBox.Root, tonesBox.Root, zoneBox.Root, routingBox.Root, announceBox.Root, keyBox.Root });
+            BuildKeypad();      // last: on a keypad phone it covers everything
             Content = root;
         }
 
@@ -1544,6 +1546,7 @@ namespace Sidetone.Gui
             Palette p = palette;
             settingsBox?.Refresh(p);
             keyBox?.Refresh(p);
+            RefreshKeypad();
             if (c == null || ptt == null)
                 return;
 
@@ -1801,6 +1804,14 @@ namespace Sidetone.Gui
             {
                 e.Handled = true;
                 RequestQuit();
+                return;
+            }
+
+            // the keypad view (a phone without a touchscreen, or --keypad) takes its keys before anything else
+            if (Keypad && !ctrl && KeypadKeyFor(e) is KeypadKey pad)
+            {
+                if (KeypadPress(pad))
+                    e.Handled = true;
                 return;
             }
 

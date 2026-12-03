@@ -40,6 +40,9 @@ namespace Sidetone.Gui
         /// <summary>The maker of a device whose PTT key Sidetone takes without learning ("Sonim", "Motorola"), or null.</summary>
         string PttMaker { get; }
 
+        /// <summary>No touchscreen (a keypad flip phone such as the Sonim XP3plus): the keypad view, run from the keys.</summary>
+        bool KeypadOnly { get; }
+
         /// <summary>Offers files to other apps through the system's share sheet. False when nothing could take them.</summary>
         bool Share(IReadOnlyList<string> files, string subject);
     }

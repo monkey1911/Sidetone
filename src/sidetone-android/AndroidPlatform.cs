@@ -74,6 +74,7 @@ namespace Sidetone.Droid
         /// <summary>No touchscreen (a keypad flip phone such as the Sonim XP3plus): the console is run from the keys.</summary>
         public bool KeypadOnly => keypadOnly ??= AppContext.PackageManager?.HasSystemFeature(PackageManager.FeatureTouchscreen) == false;
         private bool? keypadOnly;
+        private readonly Dictionary<KeypadKey, bool> keypadDown = new Dictionary<KeypadKey, bool>();     // whether each key's last press was used
 
         public void LearnPttKey(Action<int, string> learned) => learning = learned;
 
@@ -93,8 +94,14 @@ namespace Sidetone.Droid
         public bool OnKey(KeyEvent e)
         {
             int number = KeyId(e);
-            if (KeypadOnly && e.RepeatCount == 0)
-                Android.Util.Log.Info(LogTag, $"key {e.Action} {number} {KeyEvent.KeyCodeToString(e.KeyCode)} scan {e.ScanCode} from {e.Device?.Name}");
+            // a learned PTT key wins over the keypad view's use of the same key
+            if (learning == null && number != pttKey && KeypadOnly && App.SingleView is ConsoleView view && ConsoleView.KeypadKeyFor(KeyEvent.KeyCodeToString(e.KeyCode)) is KeypadKey pad)
+            {
+                // the keypad view takes its keys before Avalonia (Sonim's soft keys aren't keys Avalonia knows); a key-up goes with its key-down
+                if (e.Action == KeyEventActions.Down)
+                    keypadDown[pad] = view.KeypadPress(pad);
+                return keypadDown.TryGetValue(pad, out bool used) && used;
+            }
             if (learning != null && e.Action == KeyEventActions.Down && !Reserved((Keycode)number))
             {
                 Action<int, string> done = learning;

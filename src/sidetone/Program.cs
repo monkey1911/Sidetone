@@ -42,6 +42,7 @@ namespace Sidetone.Gui
         public void OpenBatterySettings() { }
         public string DeviceDescription => "Test device";
         public string PttMaker { get; set; }
+        public bool KeypadOnly { get; set; }
         /// <summary>What the last share offered.</summary>
         public List<string> Shared;
         public bool Share(IReadOnlyList<string> files, string subject) { Shared = files.ToList(); return true; }
@@ -1017,6 +1018,102 @@ namespace Sidetone.Gui
             Check(wentOffline && w.View.ActiveConsole != null && !w.View.IsOffline && w.View.ActiveConsole.Channels.Count == channelsBefore && w.View.OfflineTap.Root.IsEffectivelyVisible,
                   "Go offline closes the console (logged out) and shows Connect to FNE, which opens the same codeplug again");
 
+            // the keypad view (phones without a touchscreen, such as the Sonim XP3plus; --keypad on a desktop)
+            Check(ConsoleView.KeypadKeyFor("KEYCODE_MENU") == KeypadKey.SoftLeft && ConsoleView.KeypadKeyFor("KEYCODE_MULTIFUNC_CENTER") == KeypadKey.SoftCentre &&
+                  ConsoleView.KeypadKeyFor("KEYCODE_MULTIFUNC_RIGHT") == KeypadKey.SoftRight && ConsoleView.KeypadKeyFor("KEYCODE_7") == KeypadKey.Digit7 &&
+                  ConsoleView.KeypadKeyFor("KEYCODE_0") == KeypadKey.Digit0 && ConsoleView.KeypadKeyFor("KEYCODE_ENTER") == KeypadKey.Ok && ConsoleView.KeypadKeyFor("KEYCODE_STAR") == KeypadKey.Star &&
+                  ConsoleView.KeypadKeyFor("KEYCODE_ELSK") == KeypadKey.OutsideLeft && ConsoleView.KeypadKeyFor("KEYCODE_PTT") == null && ConsoleView.KeypadKeyFor("KEYCODE_VOLUME_UP") == null &&
+                  ConsoleView.KeypadKeyFor("KEYCODE_10") == null,
+                  "keypad: the XP3plus's keys map by Android name (soft keys MENU, MULTIFUNC_CENTER, MULTIFUNC_RIGHT); PTT and volume are left alone");
+            Check(!w.View.KeypadPress(KeypadKey.Digit1) && c.ActiveTone == null && w.View.KeypadMenu == null, "keypad: off without --keypad or a keypad-only device");
+            {
+                MainWindow kw = new MainWindow(new GuiOptions { Demo = true, Keypad = true, NoLog = true, NoSocket = true, NoNotify = true, Width = 240, Height = 266 });
+                kw.Show();
+                Dispatcher.UIThread.RunJobs();
+                ConsoleView kv = kw.View;
+                DispatchConsole kc = kv.ActiveConsole;
+                void Key(PhysicalKey key)
+                {
+                    kw.KeyPressQwerty(key, RawInputModifiers.None);
+                    kw.KeyReleaseQwerty(key, RawInputModifiers.None);
+                    Dispatcher.UIThread.RunJobs();
+                }
+                ConsoleChannel Focused() => kc.Channels[kc.FocusIndex];
+                IReadOnlyList<ConsoleChannel> onTab = kc.CurrentZone.Channels;
+                Key(PhysicalKey.Digit1);
+                bool first = Focused() == onTab[0];
+                Key(PhysicalKey.Digit2);
+                bool second = Focused() == onTab[1] && kv.KeypadChannelText == $"2  {onTab[1].Cfg.Name}";
+                Key(PhysicalKey.Digit1);
+                Key(PhysicalKey.ArrowUp);
+                bool wrapsUp = Focused() == onTab[^1];
+                Key(PhysicalKey.ArrowDown);
+                bool wrapsDown = Focused() == onTab[0];
+                Key(PhysicalKey.BracketRight);
+                bool outside = Focused() == onTab[1];
+                Key(PhysicalKey.Digit9);
+                bool tooFar = onTab.Count >= 9 || Focused() == onTab[1];
+                Check(first && second && wrapsUp && wrapsDown && outside && tooFar && kc.ActiveTone == null,
+                      "keypad: digits jump to that channel on the tab (never alert tones), up/down and the outside buttons step round it");
+
+                ConsoleZone zoneBefore = kc.CurrentZone;
+                Key(PhysicalKey.F3);
+                bool nextTab = kc.CurrentZone != zoneBefore;
+                Key(PhysicalKey.F1);
+                Check(nextTab && kc.CurrentZone == zoneBefore, "keypad: the right and left soft keys go to the next and previous tab");
+
+                ConsoleChannel kf = Focused();
+                bool listenWas = kf.Selected;
+                Key(PhysicalKey.Enter);
+                bool listenFlipped = kf.Selected != listenWas;
+                Key(PhysicalKey.Enter);
+                double gainWas = kf.Gain;
+                Key(PhysicalKey.ArrowRight);
+                bool kpLouder = kf.Gain > gainWas;
+                Key(PhysicalKey.ArrowLeft);
+                Key(PhysicalKey.NumPadMultiply);
+                bool chanMuted = kf.Muted;
+                Key(PhysicalKey.NumPadMultiply);
+                kv.KeypadPress(KeypadKey.Pound);
+                bool kpAllMuted = kc.GlobalMute;
+                kv.KeypadPress(KeypadKey.Pound);
+                Check(listenFlipped && kf.Selected == listenWas && kpLouder && Math.Abs(kf.Gain - gainWas) < 0.001 && chanMuted && !kf.Muted && kpAllMuted && !kc.GlobalMute,
+                      "keypad: OK listens, left/right set the volume, * mutes the channel and # mutes all");
+
+                kv.PttKeyDetected("Sonim");
+                kv.RefreshNow();
+                bool promptKeys = kv.KeypadSoftKeys == "Allow||Not now" && kv.KeypadBarText.StartsWith("Sonim PTT key detected", StringComparison.Ordinal);
+                Key(PhysicalKey.F3);
+                bool promptGone = kv.KeypadSoftKeys == "◀ Tab|Menu|Tab ▶" && kc.Settings.PttPromptDismissed == true;
+                kc.HoldToTalk(true);
+                kc.HoldToTalk(false);
+                kv.RefreshNow();
+                bool denied = kv.KeypadBarText.StartsWith("PTT DENIED: ", StringComparison.Ordinal);
+                Check(promptKeys && promptGone && denied && !kv.KeypadPress(KeypadKey.Back),
+                      "keypad: the PTT key offer is answered with the soft keys, a refused PTT shows PTT DENIED, and Back with nothing to stop is left to the phone");
+
+                Key(PhysicalKey.F2);
+                IReadOnlyList<string> menu = kv.KeypadMenu;
+                bool menuOpen = menu != null && menu[0] == "Alert tone 1" && kv.KeypadMenuIndex == 0 && kv.KeypadSoftKeys == "|Close|";
+                Key(PhysicalKey.ArrowUp);
+                bool menuWraps = kv.KeypadMenuIndex == menu.Count - 1 && menu[^1] == "Go offline";
+                int device = menu.ToList().FindIndex(m => m.StartsWith("Device PTT key", StringComparison.Ordinal));
+                Key(PhysicalKey.ArrowDown);
+                for (int i = 0; i < device; i++)
+                    Key(PhysicalKey.ArrowDown);
+                Key(PhysicalKey.Enter);
+                bool toggled = kv.KeypadMenu?[device] == "Device PTT key: on" && kc.Settings.PttFromBroadcasts == true;
+                Key(PhysicalKey.Escape);
+                bool menuClosed = kv.KeypadMenu == null;
+                Key(PhysicalKey.F2);
+                Key(PhysicalKey.Enter);
+                bool alertSent = kv.KeypadMenu == null && (kc.ActiveTone != null || kc.RecentRefusal != null);
+                kc.CancelTones();
+                Check(menuOpen && menuWraps && toggled && menuClosed && alertSent,
+                      "keypad: the centre soft key opens the Menu; up/down move round it, OK runs a row (Device PTT key turns on, an alert tone goes), Back closes it");
+                kw.Close();
+            }
+
             // Try the demo on the welcome view (for Google Play's reviewers): the demo, offline, saving nothing; Leave demo goes back
             string demoDir = Path.Combine(Path.GetTempPath(), $"sidetone-democheck-{Environment.ProcessId}");
             string dataHomeBefore = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
@@ -1047,6 +1144,28 @@ namespace Sidetone.Gui
                 Check(welcomeFirst && demoShown && nothingSaved && backToWelcome && !File.Exists(demoSettings),
                       "welcome: Try the demo shows the demo system (offline, nothing saved), and Leave demo goes back to the welcome view");
                 ww.Close();
+
+                // the keypad view's welcome: its Menu holds the welcome view's actions, from the keys
+                MainWindow kww = new MainWindow(new GuiOptions { SettingsFile = demoSettings, Keypad = true, NoLog = true, NoSocket = true, NoNotify = true, Width = 240, Height = 266 });
+                kww.Show();
+                Dispatcher.UIThread.RunJobs();
+                kww.View.RefreshNow();
+                IReadOnlyList<string> welcomeMenu = kww.View.KeypadMenu;
+                int demoRow = welcomeMenu?.ToList().IndexOf("Try the demo") ?? -1;
+                bool welcomeRows = welcomeMenu != null && welcomeMenu.Contains("Open codeplug…") && demoRow >= 0 && kww.View.KeypadBarText.Contains("Downloads");
+                for (int i = 0; i < demoRow; i++)
+                    kww.View.KeypadPress(KeypadKey.Down);
+                kww.View.KeypadPress(KeypadKey.Ok);
+                bool demoFromKeys = kww.View.ActiveConsole != null && kww.View.KeypadMenu == null && kww.View.KeypadChannelText.Length > 0;
+                kww.View.KeypadPress(KeypadKey.SoftCentre);
+                kww.View.KeypadPress(KeypadKey.Up);
+                kww.View.KeypadPress(KeypadKey.Ok);
+                kww.View.RefreshNow();
+                bool leftFromKeys = kww.View.ActiveConsole == null && kww.View.KeypadMenu?.Contains("Try the demo") == true;
+                bool backLeaves = !kww.View.KeypadPress(KeypadKey.Back);
+                kww.Close();
+                Check(welcomeRows && demoFromKeys && leftFromKeys && backLeaves && !File.Exists(demoSettings),
+                      "keypad: with no codeplug the Menu is the welcome view (Open codeplug…, Try the demo); the demo starts and is left from the keys");
 
                 // Go offline keeps what the console saved as it closed (it used to save the window's older copy over it)
                 string onlineSettings = Path.Combine(demoDir, "online.json"), onlineCodeplug = Path.Combine(demoDir, "online.yml");
@@ -1130,7 +1249,7 @@ namespace Sidetone.Gui
             Console.WriteLine("         [--settings FILE | --no-settings] [--space hold|toggle]");
             Console.WriteLine("                  [--scale FACTOR] [--key-file FILE.ekc] [--record-dir DIR] [--no-notify] [--no-processing]");
             Console.WriteLine("  sidetone --install-launcher | --remove-launcher");
-            Console.WriteLine("  sidetone --demo");
+            Console.WriteLine("  sidetone --demo [--keypad]");
             Console.WriteLine("  sidetone --screenshot FILE.png [--demo] [--theme light|dark] [--size 1280x800] [--show page|digital|radio|settings|keyfile|patch|recall|recordings|tones|tabs]");
             Console.WriteLine();
             Console.WriteLine("Without --codeplug, the codeplug opened last time is used. --demo shows a made-up system");
@@ -1141,6 +1260,8 @@ namespace Sidetone.Gui
             Console.WriteLine("arrows move between cards, Enter listen, M mute channel, Shift+M mute all, +/- volume,");
             Console.WriteLine("U mute mic, V mic check, K request key, A reload aliases, T talk permit tone, 1-6 alert tones,");
             Console.WriteLine("P page, D digital page, R radio command, C channel marker, Ctrl+Q quit.");
+            Console.WriteLine("--keypad shows the keypad view of phones without a touchscreen: arrows, Enter (listen), Esc (back),");
+            Console.WriteLine("digits (channel), F1/F2/F3 (soft keys: tab, Menu, tab), * and # (mute), [ and ] (outside buttons).");
         }
     } // public static class Program
 }

@@ -25,8 +25,8 @@ namespace Sidetone.Gui
             Title = "Sidetone";
             Width = opt.Width;
             Height = opt.Height;
-            MinWidth = 360;     // narrower than ConsoleView.NarrowWidth is the phone layout
-            MinHeight = 420;
+            MinWidth = opt.Keypad ? 240 : 360;     // narrower than ConsoleView.NarrowWidth is the phone layout; the keypad view fits a flip phone's 240
+            MinHeight = opt.Keypad ? 240 : 420;
 
             try
             {
