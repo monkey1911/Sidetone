@@ -19,7 +19,8 @@
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
     <!-- 0.31.0 is 3100: major * 10000 + minor * 100 + patch, always rising -->
     <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Major), 10000)), $([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Minor), 100)))), $([System.Version]::Parse('$(Version)').Build)))</ApplicationVersion>
-    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <!-- android-arm: 32-bit-only phones such as the Sonim XP3plus (armeabi-v7a userspace on a 64-bit chip) -->
+    <RuntimeIdentifiers>android-arm64;android-arm;android-x64</RuntimeIdentifiers>
     <AndroidPackageFormats>apk;aab</AndroidPackageFormats>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- codeplugs (YamlDotNet) and settings (System.Text.Json) are read by reflection: nothing is trimmed away -->
@@ -60,6 +61,7 @@
   <!-- libvocoder for each ABI, built with the NDK by CI into build/android/ABI -->
   <ItemGroup>
     <AndroidNativeLibrary Include="..\..\build\android\arm64-v8a\libvocoder.so" Abi="arm64-v8a" Condition="Exists('..\..\build\android\arm64-v8a\libvocoder.so')" />
+    <AndroidNativeLibrary Include="..\..\build\android\armeabi-v7a\libvocoder.so" Abi="armeabi-v7a" Condition="Exists('..\..\build\android\armeabi-v7a\libvocoder.so')" />
     <AndroidNativeLibrary Include="..\..\build\android\x86_64\libvocoder.so" Abi="x86_64" Condition="Exists('..\..\build\android\x86_64\libvocoder.so')" />
   </ItemGroup>
 
