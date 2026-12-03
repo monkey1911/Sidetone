@@ -90,16 +90,26 @@ namespace Sidetone.Droid
         /// </summary>
         internal static int KeyId(KeyEvent e) => e.KeyCode == Keycode.Unknown ? -e.ScanCode : (int)e.KeyCode;
 
-        /// <summary>A key from the activity. Returns true when it was used here (learned, or PTT).</summary>
+        /// <summary>Sonim's PTT key code (its firmware's KEYCODE_PTT; Android's own list has no PTT key).</summary>
+        private const int SonimPtt = 289;
+
+        /// <summary>
+        /// The phone's own PTT key: one Android names KEYCODE_PTT (Sonim's 289, which its firmware hands to the PTT app as a key, not a
+        /// broadcast). A hardware key can't be sent by another app, so it needs neither learning nor Device PTT key.
+        /// </summary>
+        internal bool IsPhonePttKey(KeyEvent e) => KeyEvent.KeyCodeToString(e.KeyCode) == "KEYCODE_PTT" || (KeyId(e) == SonimPtt && PttMaker == "Sonim");
+
+        /// <summary>A key from the activity. Returns true when it was used here (PTT, learned, or the keypad view's).</summary>
         public bool OnKey(KeyEvent e)
         {
             int number = KeyId(e);
-            // a key the phone itself names PTT (Sonim's 289, which its firmware hands to the app in front as a key, not a broadcast):
-            // a hardware key can't be sent by another app, so it needs neither learning nor Device PTT key
-            if (learning == null && pttKey == null && KeyEvent.KeyCodeToString(e.KeyCode) == "KEYCODE_PTT")
+            string keyName = KeyEvent.KeyCodeToString(e.KeyCode);
+            if (KeypadOnly && e.RepeatCount == 0)
+                Android.Util.Log.Info(LogTag, $"key {e.Action} {keyName} ({number}, scan {e.ScanCode}) from {e.Device?.Name ?? "nowhere"}");
+            if (learning == null && pttKey == null && IsPhonePttKey(e))
                 return PttKey(e.Action == KeyEventActions.Down, e.RepeatCount);
             // a learned PTT key wins over the keypad view's use of the same key
-            if (learning == null && number != pttKey && KeypadOnly && App.SingleView is ConsoleView view && ConsoleView.KeypadKeyFor(KeyEvent.KeyCodeToString(e.KeyCode)) is KeypadKey pad)
+            if (learning == null && number != pttKey && KeypadOnly && App.SingleView is ConsoleView view && ConsoleView.KeypadKeyFor(keyName) is KeypadKey pad)
             {
                 // the keypad view takes its keys before Avalonia (Sonim's soft keys aren't keys Avalonia knows); a key-up goes with its key-down
                 if (e.Action == KeyEventActions.Down)
