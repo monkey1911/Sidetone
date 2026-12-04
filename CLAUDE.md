@@ -23,7 +23,9 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
   `-p:SidetonePlay=true` (defines `PLAY`, which compiles the Settings section and the device check out) since Play
   forbids loading code it didn't ship. Tests use the Windows console's `stub_ambe.c` (CI builds it; `SIDETONE_AMBE_STUB`
   for `selftest`, pushed into the emulator's app storage by `tools/android-check.sh`). The owner has native builds
-  (outside this repo: never commit them or mention where they come from), checked locally on ARM64. Not on the air yet.
+  (outside this repo: never commit them or mention where they come from), checked locally on ARM64. Tested on the air by
+  the owner (2026-12-04, Surface, ARM64 GUI): AES-256 transmit through the external vocoder, radio checks reported perfect
+  audio. Not reported yet: receive through it, DMR, Windows, x64, and Android.
   0.43.1: fixes from an audit. Go offline reloads the
   settings file before saving `Offline` (it saved the window's copy over the one the closing console had just written, losing
   the session's volumes, listening and tabs; Go online already reloaded); no denied tone while transmitting (another
