@@ -475,6 +475,8 @@ namespace Sidetone.Gui
             Check(set.RecordingFormat == DispatchConsole.FormatOpus && set.KeepDays.ItemCount == DispatchConsole.KeepDayChoices.Length + 1 && set.KeepDays.SelectedIndex == 0,
                   $"Settings: recordings are Opus by default, kept until a 'delete after' is chosen ({set.KeepDays.ItemCount} choices)");
             Check(set.KeepHistory && !set.HistorySecure, "Settings: the call history is kept between runs, without secure calls' audio, unless chosen");
+            Check(set.VocoderText.StartsWith("Built-in vocoder (libvocoder). An external AMBE", StringComparison.Ordinal),
+                  "Settings: the Vocoder section says the built-in vocoder is in use and an external AMBE library can be chosen");
             set.PressCopyLog();
             Check(set.LogResult.StartsWith("Copied ") && (w.View.LastCopiedLog ?? string.Empty).Contains("demo: a made-up system"),
                   $"Settings: Copy log puts the console's log on the clipboard ('{set.LogResult}')");
@@ -1128,7 +1130,7 @@ namespace Sidetone.Gui
             Console.WriteLine("         [--ptt-device NAME [--ptt-button BUTTON] [--mute-button BUTTON|none]]");
             Console.WriteLine("         [--socket PATH | --no-socket] [--tx-limit SECONDS] [--log FILE | --no-log]");
             Console.WriteLine("         [--settings FILE | --no-settings] [--space hold|toggle]");
-            Console.WriteLine("                  [--scale FACTOR] [--key-file FILE.ekc] [--record-dir DIR] [--no-notify] [--no-processing]");
+            Console.WriteLine("                  [--scale FACTOR] [--key-file FILE.ekc] [--ambe LIBRARY] [--record-dir DIR] [--no-notify] [--no-processing]");
             Console.WriteLine("  sidetone --install-launcher | --remove-launcher");
             Console.WriteLine("  sidetone --demo");
             Console.WriteLine("  sidetone --screenshot FILE.png [--demo] [--theme light|dark] [--size 1280x800] [--show page|digital|radio|settings|keyfile|patch|recall|recordings|tones|tabs]");

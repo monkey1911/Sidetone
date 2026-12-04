@@ -8,7 +8,22 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
 
 ## State at hand-off (2026-11-16)
 
-- Version **0.43.1** on `main` (set once, in `src/Directory.Build.props`): fixes from an audit. Go offline reloads the
+- Version **0.44.0** on `main` (set once, in `src/Directory.Build.props`): an **external AMBE vocoder** (`ExternalAmbe.cs`),
+  as the Windows console's `AMBE.DLL`: a library with DVSI's `AMBE.dll` API, supplied by the operator, never shipped or in CI.
+  `VoiceDecoder`/`VoiceEncoder` wrap every decoder and encoder (receivers, transmitters, recall, announcements) and pick it
+  while `ExternalAmbe.Current` is set, libvocoder otherwise; called exactly as `AmbeNative.cs` does (two 80-sample halves,
+  one int16 per bit MSB first, full rate mode 0 for P25's 88 bits, half rate mode 1 for DMR's 49 through libvocoder's
+  `MBEInterleaver`, encoder mode 0x2040, 7th argument 8192), one call at a time process-wide (`callLock`). Chosen by
+  `--ambe` (sidetone, `sidetone-cli tui|listen|process`) or Settings' Vocoder (`AppSettings.AmbeLibrary`,
+  `StartupChoices.AmbeLibrary`); `Use` checks the exports and a frame each way, and a marker
+  (`$XDG_STATE_HOME/sidetone/ambe-loading`) skips a library that crashed at the last start until it's chosen again.
+  Android: copied into app storage (`GuiPlatform.LocalPath(..., alwaysCopy)`), APK only; the AAB is built with
+  `-p:SidetonePlay=true` (defines `PLAY`, which compiles the Settings section and the device check out) since Play
+  forbids loading code it didn't ship. Tests use the Windows console's `stub_ambe.c` (CI builds it; `SIDETONE_AMBE_STUB`
+  for `selftest`, pushed into the emulator's app storage by `tools/android-check.sh`). The owner has a native port of
+  the 32-bit DLL (outside this repo, proprietary-derived: never commit it or mention where it comes from); it matched the
+  original DLL bit for bit called this way, locally on ARM64. Not on the air yet.
+  0.43.1: fixes from an audit. Go offline reloads the
   settings file before saving `Offline` (it saved the window's copy over the one the closing console had just written, losing
   the session's volumes, listening and tabs; Go online already reloaded); no denied tone while transmitting (another
   channel's PTT pressed then: on screen only, the open mic would send it); the local tones share `DispatchConsole.Sine`.

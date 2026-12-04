@@ -19,7 +19,7 @@ namespace Sidetone.Core
         private readonly FneLink link;
         private readonly byte slot;
         private readonly object sync = new object();
-        private MBEEncoder encoder;
+        private VoiceEncoder encoder;
         private DmrTxCall call;
         private volatile int framesSent;
 
@@ -71,7 +71,7 @@ namespace Sidetone.Core
                     return false;
                 }
 
-                encoder = new MBEEncoder(MBE_MODE.DMR_AMBE);
+                encoder = new VoiceEncoder(VoiceCodec.Ambe);
                 StreamId = P25Transmitter.NewStreamId();
                 DMRCallData data = new DMRCallData { SrcId = SourceId, DstId = Talkgroup, Slot = slot, TxStreamID = StreamId };
                 try

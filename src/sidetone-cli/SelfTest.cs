@@ -15,7 +15,7 @@ using fnecore.P25;
 
 namespace Sidetone.Cli
 {
-    public static class SelfTest
+    public static partial class SelfTest
     {
         private static int failures;
 
@@ -267,6 +267,9 @@ namespace Sidetone.Cli
 
                 // 23. text to speech and the time announcement
                 SpeechTests(tmp, cp, sys);
+
+                // 24. an external AMBE vocoder library (the Windows console's stub stands in for the real one)
+                ExternalAmbeTests(tmp);
 
                 // 8. WAV writer
                 string wavPath = Path.Combine(tmp, "test.wav");

@@ -134,6 +134,23 @@ namespace Sidetone.Gui
         public Action OpenLogFolder;
         /// <summary>Opens the Audio outputs box (outputs per tab and channel).</summary>
         public Action OpenRouting;
+        /// <summary>Opens the file dialog for an external AMBE vocoder library.</summary>
+        public Action PickVocoder;
+        /// <summary>Goes back to the built-in vocoder.</summary>
+        public Action ClearVocoder;
+
+        private readonly TextBlock vocoderText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        private Tap vocoderChoose, vocoderNone;
+
+        /// <summary>What the Vocoder section says, and whether a library was chosen here (so it can be un-chosen).</summary>
+        public void SetVocoder(string text, bool chosen)
+        {
+            vocoderText.Text = text;
+            vocoderNone.Root.IsVisible = chosen;
+        }
+
+        /// <summary>What the Vocoder section says (self-check hook).</summary>
+        internal string VocoderText => vocoderText.Text;
 
         /// <summary>What the Log section says about the log files.</summary>
         public void SetLog(string text)
@@ -275,6 +292,11 @@ namespace Sidetone.Gui
             keyRow.Children.Add(keyChoose.Root);
             keyRow.Children.Add(keyUnlock.Root);
             keyRow.Children.Add(keyNone.Root);
+            vocoderChoose = new Tap("Choose library…", () => { Close(); PickVocoder?.Invoke(); }, fontSize: 12, padX: 10, padY: 5);
+            vocoderNone = new Tap("Use the built-in one", () => { Close(); ClearVocoder?.Invoke(); }, fontSize: 12, padX: 10, padY: 5);
+            WrapPanel vocoderRow = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+            vocoderRow.Children.Add(vocoderChoose.Root);
+            vocoderRow.Children.Add(vocoderNone.Root);
 
             this.save = save;
             this.launcher = launcher;
@@ -375,6 +397,12 @@ namespace Sidetone.Gui
             stack.Children.Add(Heading("Key file"));
             stack.Children.Add(keyFileText);
             stack.Children.Add(keyRow);
+#if !PLAY
+            // an external AMBE library is the operator's own native code, which Google Play doesn't allow an app to load
+            stack.Children.Add(Heading("Vocoder"));
+            stack.Children.Add(vocoderText);
+            stack.Children.Add(vocoderRow);
+#endif
             Control launcherHeading = Heading("App launcher");
             stack.Children.Add(launcherHeading);
             stack.Children.Add(launcherRow);
@@ -710,6 +738,9 @@ namespace Sidetone.Gui
                 Paint(chimeLevelTaps[i], Chimes && ChimeLevelDb == DispatchConsole.ChimeLevels[i], p);
             keyChoose.Paint(Brushes.Transparent, p.Text, p.Edge);
             keyNone.Paint(Brushes.Transparent, p.Text, p.Edge);
+            vocoderChoose.Paint(Brushes.Transparent, p.Text, p.Edge);
+            vocoderNone.Paint(Brushes.Transparent, p.Text, p.Edge);
+            vocoderText.Foreground = p.Dim;
             keyUnlock.Paint(p.Accent, p.OnStrong);
             launcherTap.Text = launcherInstalled ? "Remove from app launcher" : "Add to app launcher";
             launcherTap.Paint(Brushes.Transparent, p.Text, p.Edge);

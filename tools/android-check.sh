@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs Sidetone's on-device self-test on a running emulator (or a phone on adb), then takes screenshots
 # of the demo at phone and tablet sizes. CI runs it on an Android 11 emulator.
-#   tools/android-check.sh Sidetone-TAG-android.apk OUTDIR
+#   tools/android-check.sh Sidetone-TAG-android.apk OUTDIR [STUB.so]
+# STUB.so: a stub AMBE vocoder library put in the app's own storage (needs adb root: an emulator), where the
+# self-test loads it as an external vocoder.
 set -uo pipefail
 
 apk="$1"
@@ -13,6 +15,16 @@ mkdir -p "$out"
 adb wait-for-device
 # -g grants the runtime permissions (the microphone, notifications) so the test can open the microphone
 adb install -r -g "$apk" || { echo "::error::the APK didn't install"; exit 1; }
+stub="${3:-}"
+if [ -n "$stub" ]; then
+  adb root >/dev/null && adb wait-for-device
+  data="/data/data/$pkg"
+  uid=$(adb shell stat -c %u "$data" | tr -d '\r')
+  adb push "$stub" /data/local/tmp/libambe-stub.so >/dev/null
+  adb shell "mkdir -p $data/files/ambe-stub && cp /data/local/tmp/libambe-stub.so $data/files/ambe-stub/ && chown -R $uid:$uid $data/files && chmod 600 $data/files/ambe-stub/libambe-stub.so && restorecon -R $data/files" \
+    || { echo "::error::couldn't put the stub AMBE library in the app's storage"; exit 1; }
+  adb shell ls -lZ "$data/files/ambe-stub"
+fi
 adb logcat -c
 
 echo "== self-test"

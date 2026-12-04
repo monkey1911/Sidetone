@@ -384,8 +384,8 @@ namespace Sidetone.Core
             {
                 try
                 {
-                    MBEEncoder encoder = new MBEEncoder(MBE_MODE.IMBE_88BIT);
-                    MBEDecoder decoder = new MBEDecoder(MBE_MODE.IMBE_88BIT);
+                    VoiceEncoder encoder = new VoiceEncoder(VoiceCodec.Imbe);
+                    VoiceDecoder decoder = new VoiceDecoder(VoiceCodec.Imbe);
                     System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
                     int frames = (samples.Length + 159) / 160;
                     for (int i = 0; i < frames && !stop.IsCancellationRequested; i++)

@@ -39,7 +39,7 @@ namespace Sidetone.Core
         private readonly object sync = new object();
         private readonly byte[][] superframe = new byte[18][];
 
-        private MBEEncoder encoder;
+        private VoiceEncoder encoder;
         private P25Crypto crypto;
         private byte[] txKey;     // P25Crypto keeps a reference to this array; wiped when the call ends
         private byte[] mi;
@@ -143,7 +143,7 @@ namespace Sidetone.Core
                     mi = new byte[P25Defines.P25_MI_LENGTH];
                 }
 
-                encoder = new MBEEncoder(MBE_MODE.IMBE_88BIT);
+                encoder = new VoiceEncoder(VoiceCodec.Imbe);
                 StreamId = NewStreamId();
                 n = 0;
                 firstPacket = true;

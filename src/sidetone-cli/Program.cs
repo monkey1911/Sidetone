@@ -85,14 +85,14 @@ namespace Sidetone.Cli
             Console.WriteLine("usage:");
             Console.WriteLine("  sidetone-cli list     --codeplug FILE");
             Console.WriteLine("  sidetone-cli listen   --codeplug FILE (--channel NAME | --tg TGID) [--system NAME]");
-            Console.WriteLine("                  [--wav FILE] [--no-play] [--player CMD] [--output DEVICE] [--key-file FILE.ekc] [--verbose]");
+            Console.WriteLine("                  [--wav FILE] [--no-play] [--player CMD] [--output DEVICE] [--key-file FILE.ekc] [--ambe LIBRARY] [--verbose]");
             Console.WriteLine("  sidetone-cli tui      --codeplug FILE [--system NAME] [--tx-limit SECONDS] [--log FILE | --no-log]");
             Console.WriteLine("                  [--marker-interval SECONDS] [--settings FILE | --no-settings]");
             Console.WriteLine("                  [--output DEVICE] [--input DEVICE] [--socket PATH | --no-socket]");
             Console.WriteLine("                  [--ptt-device NAME [--ptt-button BUTTON] [--mute-button BUTTON|none]]");
-            Console.WriteLine("                  [--key-file FILE.ekc] [--record-dir DIR] [--no-notify] [--no-processing]");
+            Console.WriteLine("                  [--key-file FILE.ekc] [--ambe LIBRARY] [--record-dir DIR] [--no-notify] [--no-processing]");
             Console.WriteLine("  sidetone-cli devices");
-            Console.WriteLine("  sidetone-cli process IN.wav OUT.wav [--gate] [--no-low-cut] [--no-auto-level] [--no-limiter] [--vocoder]");
+            Console.WriteLine("  sidetone-cli process IN.wav OUT.wav [--gate] [--no-low-cut] [--no-auto-level] [--no-limiter] [--vocoder | --ambe LIBRARY]");
             Console.WriteLine("  sidetone-cli ptt      down | up | toggle | hold | status [--socket PATH]");
             Console.WriteLine("  sidetone-cli selftest");
             Console.WriteLine();
@@ -283,6 +283,8 @@ namespace Sidetone.Cli
                 KeyStore keys = new KeyStore();
                 AppSettings savedForKeys = opt.NoSettings ? null : AppSettings.Load(opt.SettingsFile ?? AppSettings.DefaultPath, out _);
                 listenKeys = OpenListenKeyFile(StartupChoices.KeyFile(cp, opt.KeyFile, savedForKeys), keys, AskKeyFilePassword);
+                if (UseAmbe(StartupChoices.AmbeLibrary(opt.Ambe, savedForKeys), opt.Ambe != null) is string ambeNote)
+                    Say(ambeNote);
                 using P25VoiceReceiver receiver = new P25VoiceReceiver(tg, keys);
                 receiver.Status += Say;
                 receiver.Audio += samples =>
@@ -352,6 +354,8 @@ namespace Sidetone.Cli
             List<string> notes = new List<string>();
             if (settingsError != null)
                 notes.Add($"warning: {settingsError}");
+            if (UseAmbe(StartupChoices.AmbeLibrary(opt.Ambe, saved), opt.Ambe != null) is string ambeNote)
+                notes.Add(ambeNote);
             AudioSelection audio = StartupChoices.Audio(opt.Output, opt.Input, saved, notes);
             (string Device, string Button, string Mute)? ptt = StartupChoices.PttDevice(opt.PttDevice, opt.PttButton, opt.MuteButton, saved, notes);
             // every system with channels, unless --system names one or Settings turned some off
@@ -385,6 +389,15 @@ namespace Sidetone.Cli
         /// Unlocks the local key file with the password remembered in the keyring, if there is one. If
         /// not, the TUI opens its key file box when it starts (K opens it again later).
         /// </summary>
+        /// <summary>Starts the external AMBE vocoder, if one is chosen; returns what to tell the operator, or null.</summary>
+        private static string UseAmbe(string path, bool fromOption)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+            return ExternalAmbe.Use(path, retry: fromOption) ? $"vocoder: external AMBE ({Path.GetFileName(path)})"
+                 : $"warning: external AMBE vocoder not used, the built-in one is: {ExternalAmbe.Error}";
+        }
+
         private static void UnlockKeyFile(Tui tui)
         {
             if (!File.Exists(tui.KeyFilePath))
@@ -459,10 +472,16 @@ namespace Sidetone.Cli
         {
             List<string> files = new List<string>();
             bool lowCut = true, autoLevel = true, gate = false, limiter = true, vocoderPass = false;
-            foreach (string a in args)
+            string ambe = null;
+            for (int i = 0; i < args.Length; i++)
             {
+                string a = args[i];
                 switch (a)
                 {
+                    case "--ambe":
+                        ambe = i + 1 < args.Length ? args[++i] : throw new ArgumentException("--ambe needs a value");
+                        vocoderPass = true;
+                        break;
                     case "--gate": gate = true; break;
                     case "--no-low-cut": lowCut = false; break;
                     case "--no-auto-level": autoLevel = false; break;
@@ -481,8 +500,10 @@ namespace Sidetone.Cli
             short[] input = WavFile.ReadVoice(files[0]);
             VoiceProcessing stages = new VoiceProcessing(lowCut, autoLevel, gate, limiter);
             VoiceProcessor proc = new VoiceProcessor(stages);
-            MBEEncoder encoder = vocoderPass ? new MBEEncoder(MBE_MODE.IMBE_88BIT) : null;
-            MBEDecoder decoder = vocoderPass ? new MBEDecoder(MBE_MODE.IMBE_88BIT) : null;
+            if (ambe != null && !ExternalAmbe.Use(ambe, retry: true))
+                throw new ArgumentException($"external AMBE vocoder: {ExternalAmbe.Error}");
+            VoiceEncoder encoder = vocoderPass ? new VoiceEncoder(VoiceCodec.Imbe) : null;
+            VoiceDecoder decoder = vocoderPass ? new VoiceDecoder(VoiceCodec.Imbe) : null;
             List<short[]> output = new List<short[]>();
             const int block = P25VoiceReceiver.FrameSamples;
             for (int i = 0; i + block <= input.Length; i += block)
@@ -579,7 +600,7 @@ namespace Sidetone.Cli
             public int? MarkerSeconds;
             public string SettingsFile;
             public bool NoSettings;
-            public string Socket, PttDevice, PttButton, MuteButton, KeyFile, RecordDir;
+            public string Socket, PttDevice, PttButton, MuteButton, KeyFile, RecordDir, Ambe;
             public bool NoNotify, NoProcessing, NoLog;
             public bool NoSocket;
 
@@ -617,6 +638,7 @@ namespace Sidetone.Cli
                         case "--no-socket": o.NoSocket = true; break;
                         case "--ptt-device": o.PttDevice = Next(); break;
                         case "--key-file": o.KeyFile = Next(); break;
+                        case "--ambe": o.Ambe = Next(); break;
                         case "--record-dir": o.RecordDir = Next(); break;
                         case "--no-notify": o.NoNotify = true; break;
                         case "--no-processing": o.NoProcessing = true; break;

@@ -41,7 +41,7 @@ namespace Sidetone.Core
         public static int FrameLength(VoiceCodec codec) => codec == VoiceCodec.Ambe ? DmrVoiceReceiver.CodewordLength : P25VoiceReceiver.ImbeLength;
 
         /// <summary>A decoder for a codec's frames.</summary>
-        internal static MBEDecoder NewDecoder(VoiceCodec codec) => new MBEDecoder(codec == VoiceCodec.Ambe ? MBE_MODE.DMR_AMBE : MBE_MODE.IMBE_88BIT);
+        internal static VoiceDecoder NewDecoder(VoiceCodec codec) => new VoiceDecoder(codec);
         /// <summary>The clear IMBE codewords, 20 ms each.</summary>
         internal readonly List<byte[]> Frames = new List<byte[]>();
         internal uint StreamId;
@@ -325,7 +325,7 @@ namespace Sidetone.Core
                     {
                         if (!OperatingSystem.IsWindows())
                             File.SetUnixFileMode(partial, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                        MBEDecoder decoder = RecalledCall.NewDecoder(call.Codec);
+                        VoiceDecoder decoder = RecalledCall.NewDecoder(call.Codec);
                         foreach (byte[] imbe in call.Frames.ToList())
                         {
                             short[] samples = new short[P25VoiceReceiver.FrameSamples];
@@ -536,7 +536,7 @@ namespace Sidetone.Core
             {
                 try
                 {
-                    MBEDecoder decoder = RecalledCall.NewDecoder(call.Codec);
+                    VoiceDecoder decoder = RecalledCall.NewDecoder(call.Codec);
                     for (int i = 0; i < frames.Count && !job.Stop.IsCancellationRequested; i++)
                     {
                         if (!fast)

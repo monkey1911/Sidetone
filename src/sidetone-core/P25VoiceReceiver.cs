@@ -62,7 +62,7 @@ namespace Sidetone.Core
         private readonly KeyStore keys;
         private readonly object sync = new object();
         private readonly P25ReceiveCrypto crypto = new P25ReceiveCrypto();
-        private MBEDecoder decoder;
+        private VoiceDecoder decoder;
 
         private uint streamId;
         private uint sourceId;
@@ -150,7 +150,7 @@ namespace Sidetone.Core
         {
             this.talkgroup = talkgroup;
             this.keys = keys ?? new KeyStore();
-            decoder = new MBEDecoder(MBE_MODE.IMBE_88BIT);
+            decoder = new VoiceDecoder(VoiceCodec.Imbe);
         }
 
         /// <summary>
@@ -372,7 +372,7 @@ namespace Sidetone.Core
             keyErrorAnnounced = false;
 
             // fresh decoder state per call, as a radio would start
-            decoder = new MBEDecoder(MBE_MODE.IMBE_88BIT);
+            decoder = new VoiceDecoder(VoiceCodec.Imbe);
 
             Status?.Invoke($"CALL START  src {Src(srcId)}  tg {talkgroup}  stream {newStreamId}");
             CallStarted?.Invoke(srcId);

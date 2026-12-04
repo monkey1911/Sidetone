@@ -21,7 +21,7 @@ namespace Sidetone.Core
         private readonly uint talkgroup;
         private readonly byte slot;
         private readonly object sync = new object();
-        private MBEDecoder decoder;
+        private VoiceDecoder decoder;
         private DMRCallData call;
 
         private uint streamId;
@@ -63,7 +63,7 @@ namespace Sidetone.Core
         {
             this.talkgroup = talkgroup;
             this.slot = slot is 1 or 2 ? slot : (byte)1;
-            decoder = new MBEDecoder(MBE_MODE.DMR_AMBE);
+            decoder = new VoiceDecoder(VoiceCodec.Ambe);
         }
 
         /// <summary>One DMR packet from the network (its slot as fnecore gives it: 0 for TS1, 1 for TS2).</summary>
@@ -156,7 +156,7 @@ namespace Sidetone.Core
             callFrames = 0;
             callMuted = 0;
             encryptedAnnounced = false;
-            decoder = new MBEDecoder(MBE_MODE.DMR_AMBE);     // fresh decoder state per call, as a radio would start
+            decoder = new VoiceDecoder(VoiceCodec.Ambe);     // fresh decoder state per call, as a radio would start
             Status?.Invoke($"CALL START  src {Src(srcId)}  tg {talkgroup} TS{slot}  stream {stream}");
             CallStarted?.Invoke(srcId);
         }

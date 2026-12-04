@@ -80,6 +80,14 @@ jobs:
             case "$desc" in *"$ELF"*) ;; *) echo "::error::$f is not $ELF"; exit 1;; esac
           done
 
+      # the Windows console's stub AMBE.DLL (no vocoder in it) as a shared library, for the external vocoder checks;
+      # built outside out/, so it's never packaged
+      - name: Stub AMBE library
+        run: |
+          mkdir -p build/ambe-stub
+          gcc -shared -fPIC -O2 "-D__declspec(x)=" "-D__cdecl=" -o build/ambe-stub/libambe-stub.so extern/dvmconsole/tools/AmbeHost/test/stub_ambe.c
+          echo "SIDETONE_AMBE_STUB=$PWD/build/ambe-stub/libambe-stub.so" >> "$GITHUB_ENV"
+
       - name: Self-test
         run: out/sidetone-$RID/sidetone-cli selftest
 
@@ -315,10 +323,13 @@ jobs:
             signing=(-p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$RUNNER_TEMP/sidetone.keystore"
                      "-p:AndroidSigningKeyAlias=$KEY_ALIAS" "-p:AndroidSigningKeyPass=env:STORE_PASS" "-p:AndroidSigningStorePass=env:STORE_PASS")
           fi
-          dotnet publish src/sidetone-android/sidetone-android.csproj -c Release -o out/android "${signing[@]}"
-          ls -la out/android
+          # the APK (GitHub releases) can load an external AMBE vocoder library; the Play bundle is built without that
+          # (SidetonePlay defines PLAY), since Play doesn't allow an app to load native code it didn't ship
+          dotnet publish src/sidetone-android/sidetone-android.csproj -c Release -o out/android -p:AndroidPackageFormats=apk "${signing[@]}"
+          dotnet publish src/sidetone-android/sidetone-android.csproj -c Release -o out/android-play -p:AndroidPackageFormats=aab -p:SidetonePlay=true "${signing[@]}"
+          ls -la out/android out/android-play
           apk=$(ls out/android/*-Signed.apk | head -1)
-          aab=$(ls out/android/*-Signed.aab 2>/dev/null | head -1 || true)
+          aab=$(ls out/android-play/*-Signed.aab 2>/dev/null | head -1 || true)
           test -s "$apk" || { echo "::error::no APK"; exit 1; }
           mkdir -p out/release
           cp "$apk" "out/release/Sidetone-$TAG_FILE-android.apk"
@@ -341,6 +352,15 @@ jobs:
           done
           exit $bad
 
+      # the Windows console's stub AMBE.DLL, freestanding (no C library, as the real port's libambe.so is), so the
+      # emulator's self-test can load an external vocoder library from the app's own storage; never packaged
+      - name: Stub AMBE library for the emulator
+        run: |
+          mkdir -p build/ambe-stub
+          gcc -shared -fPIC -O2 -nostdlib -ffreestanding -fno-builtin -fno-stack-protector "-D__declspec(x)=" "-D__cdecl=" \
+            -Wl,-z,max-page-size=16384 -o build/ambe-stub/libambe-stub.so extern/dvmconsole/tools/AmbeHost/test/stub_ambe.c
+          readelf -d build/ambe-stub/libambe-stub.so | grep NEEDED && { echo "::error::the stub needs a C library"; exit 1; } || true
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -356,7 +376,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: tools/android-check.sh "out/release/Sidetone-${{ env.TAG_FILE }}-android.apk" out/android-check
+          script: tools/android-check.sh "out/release/Sidetone-${{ env.TAG_FILE }}-android.apk" out/android-check build/ambe-stub/libambe-stub.so
 
       - name: Upload the Android build
         if: always()

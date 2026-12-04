@@ -432,7 +432,9 @@ namespace Sidetone.Gui
                 CopyLog = CopyLog,
                 SaveDebugLogs = SaveDebugLogs,
                 OpenLogFolder = OpenLogFolder,
-                OpenRouting = () => ShowRouting()
+                OpenRouting = () => ShowRouting(),
+                PickVocoder = () => _ = PickVocoder(),
+                ClearVocoder = ClearVocoder
             };
             keyBox = new KeyFileOverlay(UnlockKeyFile, () => root.Focus());
             patchBox = new PatchOverlay(() => console, RefreshNow, () => root.Focus());
@@ -760,6 +762,8 @@ namespace Sidetone.Gui
                         askForPassword = remembered == null || c.LoadKeyFile(remembered, out _) != null;
                     }
                 }
+                if (VocoderNote() is string vocoder)
+                    notes.Add(vocoder);
                 foreach (string line in notes)
                     c.AddLog(line);
                 if (settingsError != null)
@@ -985,6 +989,69 @@ namespace Sidetone.Gui
             }
         }
 
+        /// <summary>
+        /// Starts the external AMBE vocoder chosen by --ambe or in Settings (once a run; Settings changes it at once) and
+        /// returns what the log should say about it, or null for the built-in vocoder.
+        /// </summary>
+#if PLAY
+        private const bool PlayBuild = true;
+#else
+        private const bool PlayBuild = false;
+#endif
+
+        private string VocoderNote()
+        {
+            // Play doesn't allow loading native code it didn't ship
+            string path = PlayBuild ? null : StartupChoices.AmbeLibrary(opt.Ambe, appSettings);
+            if (string.IsNullOrWhiteSpace(path) || opt.Demo || opt.Screenshot != null)
+                return null;
+            if (!vocoderStarted)
+            {
+                vocoderStarted = true;
+                ExternalAmbe.Use(path, retry: opt.Ambe != null);
+            }
+            return ExternalAmbe.LoadedPath != null ? $"vocoder: external AMBE ({Path.GetFileName(ExternalAmbe.LoadedPath)})"
+                 : ExternalAmbe.Error != null ? $"warning: external AMBE vocoder not used, the built-in one is: {ExternalAmbe.Error}" : null;
+        }
+
+        private bool vocoderStarted;
+
+        /// <summary>What Settings' Vocoder section says.</summary>
+        private string VocoderSummary() =>
+            ExternalAmbe.LoadedPath != null ? $"External AMBE vocoder: {ExternalAmbe.LoadedPath}. Calls that start from now on use it."
+            : ExternalAmbe.Error != null ? $"Built-in vocoder (libvocoder). The external one wasn't used: {ExternalAmbe.Error}"
+            : "Built-in vocoder (libvocoder). An external AMBE vocoder library (your own; Sidetone never ships one) can be used instead.";
+
+        private async Task PickVocoder()
+        {
+            try
+            {
+                IReadOnlyList<IStorageFile> files = await Storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose an AMBE vocoder library", AllowMultiple = false });
+                // Android loads native code only from the app's own storage, so the library is always copied there
+                string path = files != null && files.Count > 0 ? await GuiPlatform.LocalPath(files[0], "vocoder", alwaysCopy: OperatingSystem.IsAndroid()) : null;
+                if (path == null)
+                    return;
+                vocoderStarted = true;
+                if (ExternalAmbe.Use(path, retry: true))
+                    ChangeSettings(s => s.AmbeLibrary = path);
+                if (VocoderNote() is string note)
+                    console?.AddLog(note);
+                RefreshNow();
+            }
+            catch (Exception ex)
+            {
+                console?.AddLog($"warning: couldn't open a file dialog ({ex.Message}); use --ambe LIBRARY instead");
+            }
+        }
+
+        /// <summary>Goes back to the built-in vocoder.</summary>
+        private void ClearVocoder()
+        {
+            ChangeSettings(s => s.AmbeLibrary = null);
+            ExternalAmbe.Use(null);
+            console?.AddLog("vocoder: the built-in one, from the next call on");
+        }
+
         /// <summary>Goes back to the codeplug's key file, or none.</summary>
         private void ClearKeyFile()
         {
@@ -1084,6 +1151,7 @@ namespace Sidetone.Gui
                console?.RecordingsFolder ?? appSettings.RecordingsFolder ?? DispatchConsole.DefaultRecordingsFolder,
                appSettings.RecordingsFolder != null && opt.RecordDir == null);
             settingsBox.SetLog(LogSummary());
+            settingsBox.SetVocoder(VocoderSummary(), appSettings.AmbeLibrary != null && opt.Ambe == null);
             settingsBox.SetSystemLauncher(!offline && !AppLauncher.IsInstalled(AppLauncher.DataHome) && AppLauncher.SystemEntry() != null);
             settingsBox.Refresh(palette);
         }

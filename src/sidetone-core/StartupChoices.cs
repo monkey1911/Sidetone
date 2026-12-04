@@ -101,6 +101,9 @@ namespace Sidetone.Core
         }
 
         /// <summary>The local key file: the option's, the one chosen in Settings, or the codeplug's; null for none.</summary>
+        /// <summary>The external AMBE vocoder library: the option, else Settings' choice, else none (the built-in vocoder).</summary>
+        public static string AmbeLibrary(string option, AppSettings saved) => !string.IsNullOrWhiteSpace(option) ? option : saved?.AmbeLibrary;
+
         public static string KeyFile(Codeplug codeplug, string option, AppSettings saved) => LocalKeyFile.Resolve(codeplug, option ?? saved?.KeyFile);
     } // public static class StartupChoices
 

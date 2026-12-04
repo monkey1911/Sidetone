@@ -13,7 +13,7 @@ namespace Sidetone.Gui
     /// </summary>
     public sealed class GuiOptions
     {
-        public string Codeplug, SystemName, Output, Input, PttDevice, PttButton, MuteButton, Socket, LogFile, Theme, Screenshot, SettingsFile, Show, KeyFile;
+        public string Codeplug, SystemName, Output, Input, PttDevice, PttButton, MuteButton, Socket, LogFile, Theme, Screenshot, SettingsFile, Show, KeyFile, Ambe;
         public bool NoSocket, Wayland, Demo, NoSettings, SelfCheck, NoNotify, NoProcessing, NoLog;
         public string RecordDir;
         /// <summary>Given on the command line; null leaves it to the saved settings.</summary>
@@ -36,6 +36,7 @@ namespace Sidetone.Gui
                     case "--input": o.Input = Next(); break;
                     case "--ptt-device": o.PttDevice = Next(); break;
                     case "--key-file": o.KeyFile = Next(); break;
+                    case "--ambe": o.Ambe = Next(); break;
                     case "--record-dir": o.RecordDir = Next(); break;
                     case "--no-notify": o.NoNotify = true; break;
                     case "--no-processing": o.NoProcessing = true; break;

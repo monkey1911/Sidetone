@@ -76,23 +76,25 @@ namespace Sidetone.Gui
         }
 
         /// <summary>
-        /// A picked file's path on disk: its own when it has one, otherwise a copy in ImportFolder(kind), made now
-        /// (an earlier copy with the same name is replaced). Null when it can't be read.
+        /// A picked file's path on disk: its own when it has one (and <paramref name="alwaysCopy"/> is false), otherwise a
+        /// copy in ImportFolder(kind), made now (an earlier copy with the same name is replaced, by renaming a new file
+        /// over it, so a library still loaded from the old one keeps its own). Null when it can't be read.
         /// </summary>
-        public static async Task<string> LocalPath(IStorageFile file, string kind)
+        public static async Task<string> LocalPath(IStorageFile file, string kind, bool alwaysCopy = false)
         {
             string path = file.TryGetLocalPath();
-            if (path != null && File.Exists(path))
+            if (!alwaysCopy && path != null && File.Exists(path))
                 return path;
             string folder = ImportFolder(kind);
             Directory.CreateDirectory(folder);
             string name = Path.GetFileName(file.Name);
             if (string.IsNullOrWhiteSpace(name) || name == "." || name == "..")
                 name = "file";
-            string copy = Path.Combine(folder, name);
+            string copy = Path.Combine(folder, name), part = copy + ".part";
             await using (Stream from = await file.OpenReadAsync())
-            await using (FileStream to = File.Create(copy))
+            await using (FileStream to = File.Create(part))
                 await from.CopyToAsync(to);
+            File.Move(part, copy, true);
             return copy;
         }
     } // public static class GuiPlatform

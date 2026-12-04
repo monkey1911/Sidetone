@@ -160,6 +160,8 @@ namespace Sidetone.Core
         public double? UiScale { get; set; }
         /// <summary>Local key file (.ekc) chosen in Settings, or null to use the codeplug's, if it names one.</summary>
         public string KeyFile { get; set; }
+        /// <summary>An external AMBE vocoder library (the operator's own; see ExternalAmbe), or null for the built-in vocoder.</summary>
+        public string AmbeLibrary { get; set; }
         /// <summary>Transmit time limit in seconds, or null for the default.</summary>
         public int? TxLimitSeconds { get; set; }
         /// <summary>Space starts and stops transmit instead of hold-to-talk.</summary>

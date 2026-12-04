@@ -21,6 +21,8 @@
     <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Major), 10000)), $([MSBuild]::Multiply($([System.Version]::Parse('$(Version)').Minor), 100)))), $([System.Version]::Parse('$(Version)').Build)))</ApplicationVersion>
     <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
     <AndroidPackageFormats>apk;aab</AndroidPackageFormats>
+    <!-- the Play build (SidetonePlay=true): without loading an external AMBE vocoder library, which Play doesn't allow -->
+    <DefineConstants Condition="'$(SidetonePlay)' == 'true'">$(DefineConstants);PLAY</DefineConstants>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- codeplugs (YamlDotNet) and settings (System.Text.Json) are read by reflection: nothing is trimmed away -->
     <PublishTrimmed>false</PublishTrimmed>
