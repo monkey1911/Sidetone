@@ -1,10 +1,9 @@
 /*
 * Sidetone - an IP dispatch console for DVMProject FNE networks.
 *
-* An external AMBE vocoder, as the Windows console uses AMBE.DLL: a library the operator supplies with the API of
-* DVSI's AMBE.dll (ambe_init_enc/dec, ambe_voice_enc/dec), called exactly as the Windows console calls it. It is
-* proprietary and never shipped with Sidetone. Native builds of it (64-bit x86 and ARM, Linux, Android, Windows)
-* come from a bit-exact port of the 32-bit DLL; the 32-bit DLL itself can't be loaded into a 64-bit process.
+* An external vocoder, as the Windows console can use: a native library the operator supplies (ambe_init_enc/dec,
+* ambe_voice_enc/dec), called exactly as the Windows console calls its own. Never shipped with Sidetone. It must be
+* a 64-bit build for the machine (x86 or ARM; Linux, Android, Windows): a 32-bit one can't load into this process.
 *
 * Loaded once for the process (Use); VoiceDecoder and VoiceEncoder use it while it's loaded, libvocoder otherwise.
 * A library that crashes takes the process with it (native code), so loading leaves a marker until its check has
@@ -18,10 +17,10 @@ using dvmconsole;
 
 namespace Sidetone.Core
 {
-    /// <summary>The external AMBE library for the whole process (see the file's header).</summary>
+    /// <summary>The external vocoder library for the whole process (see the file's header).</summary>
     public static unsafe class ExternalAmbe
     {
-        /// <summary>A loaded library's functions (cdecl; argument widths as the port's ambe.h).</summary>
+        /// <summary>A loaded library's functions (cdecl; these argument widths matter on 64-bit ARM).</summary>
         internal sealed class Library
         {
             public string Path;
@@ -90,11 +89,11 @@ namespace Sidetone.Core
                 }
 
                 if (!NativeLibrary.TryLoad(path, out IntPtr handle))
-                    return Fail($"{name} can't be loaded here (built for another kind of computer? the original 32-bit AMBE.dll needs a 64-bit build of it)", marker);
+                    return Fail($"{name} can't be loaded here (built for another kind of computer, or 32-bit? it needs a 64-bit build for this one)", marker);
                 Library lib = new Library { Path = path };
                 if (!NativeLibrary.TryGetExport(handle, "ambe_init_enc", out IntPtr ie) || !NativeLibrary.TryGetExport(handle, "ambe_init_dec", out IntPtr id) ||
                     !NativeLibrary.TryGetExport(handle, "ambe_voice_enc", out IntPtr ve) || !NativeLibrary.TryGetExport(handle, "ambe_voice_dec", out IntPtr vd))
-                    return Fail($"{name} isn't an AMBE vocoder library (no ambe_voice_enc/ambe_voice_dec)", marker);
+                    return Fail($"{name} isn't a vocoder library (no ambe_voice_enc/ambe_voice_dec)", marker);
                 lib.InitEnc = (delegate* unmanaged[Cdecl]<byte*, int, short, short>)ie;
                 lib.InitDec = (delegate* unmanaged[Cdecl]<byte*, int, short>)id;
                 lib.VoiceEnc = (delegate* unmanaged[Cdecl]<short*, short, short*, short, int, int, nint, byte*, short>)ve;
@@ -112,7 +111,7 @@ namespace Sidetone.Core
 
                 try { File.Delete(marker); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
                 current = lib;
-                DebugLog.Write("vocoder", $"external AMBE vocoder: {name}");
+                DebugLog.Write("vocoder", $"external vocoder: {name}");
                 return true;
             }
         }
@@ -124,13 +123,13 @@ namespace Sidetone.Core
                 try { File.Delete(marker); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
             }
             Error = why;
-            DebugLog.Write("vocoder", $"external AMBE vocoder not used: {why}");
+            DebugLog.Write("vocoder", $"external vocoder not used: {why}");
             return false;
         }
     } // public static class ExternalAmbe
 
     /// <summary>
-    /// One direction of the external codec for one stream, called as the Windows console's AmbeVocoder calls AMBE.DLL:
+    /// One direction of the external codec for one stream, called as the Windows console's AmbeVocoder calls its library:
     /// a frame is one int16 per bit, 20 ms of audio in two 80-sample halves. P25 is full rate (mode 0, the 88 bits of
     /// the 11-byte IMBE codeword); DMR is half rate (mode 1, the 49 bits libvocoder's interleaver takes from and puts in
     /// the 9-byte codeword).
@@ -140,8 +139,8 @@ namespace Sidetone.Core
         private const ushort EncoderMode = 0x40 | 0x2000;     // noise suppression and AGC, as the Windows console
         private const int Unknown = 8192;                    // the Windows console's 7th encode argument
 
-        // one call into the library at a time, for the whole process: the port's engine is one per process and its
-        // freestanding build has no lock of its own (the original DLL and the port's Windows builds don't need this)
+        // one call into the library at a time, for the whole process: a library may keep one engine per process, and
+        // one built without a C library may have no lock of its own
         private static readonly object callLock = new object();
 
         private readonly ExternalAmbe.Library lib;
@@ -226,7 +225,7 @@ namespace Sidetone.Core
         }
     } // internal sealed class AmbeCodec
 
-    /// <summary>A stream's decoder: the external AMBE vocoder while one is in use (<see cref="ExternalAmbe"/>), libvocoder otherwise.</summary>
+    /// <summary>A stream's decoder: the external vocoder while one is in use (<see cref="ExternalAmbe"/>), libvocoder otherwise.</summary>
     public sealed class VoiceDecoder
     {
         private readonly MBEDecoder builtIn;
@@ -247,7 +246,7 @@ namespace Sidetone.Core
         public int decode(byte[] codeword, short[] samples) => external != null ? external.Decode(codeword, samples) : builtIn.decode(codeword, samples);
     } // public sealed class VoiceDecoder
 
-    /// <summary>A stream's encoder: the external AMBE vocoder while one is in use (<see cref="ExternalAmbe"/>), libvocoder otherwise.</summary>
+    /// <summary>A stream's encoder: the external vocoder while one is in use (<see cref="ExternalAmbe"/>), libvocoder otherwise.</summary>
     public sealed class VoiceEncoder
     {
         private readonly MBEEncoder builtIn;

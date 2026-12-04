@@ -134,7 +134,7 @@ namespace Sidetone.Gui
         public Action OpenLogFolder;
         /// <summary>Opens the Audio outputs box (outputs per tab and channel).</summary>
         public Action OpenRouting;
-        /// <summary>Opens the file dialog for an external AMBE vocoder library.</summary>
+        /// <summary>Opens the file dialog for an external vocoder library.</summary>
         public Action PickVocoder;
         /// <summary>Goes back to the built-in vocoder.</summary>
         public Action ClearVocoder;
@@ -398,7 +398,7 @@ namespace Sidetone.Gui
             stack.Children.Add(keyFileText);
             stack.Children.Add(keyRow);
 #if !PLAY
-            // an external AMBE library is the operator's own native code, which Google Play doesn't allow an app to load
+            // an external vocoder library is the operator's own native code, which Google Play doesn't allow an app to load
             stack.Children.Add(Heading("Vocoder"));
             stack.Children.Add(vocoderText);
             stack.Children.Add(vocoderRow);

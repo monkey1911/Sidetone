@@ -990,7 +990,7 @@ namespace Sidetone.Gui
         }
 
         /// <summary>
-        /// Starts the external AMBE vocoder chosen by --ambe or in Settings (once a run; Settings changes it at once) and
+        /// Starts the external vocoder chosen by --ambe or in Settings (once a run; Settings changes it at once) and
         /// returns what the log should say about it, or null for the built-in vocoder.
         /// </summary>
 #if PLAY
@@ -1010,23 +1010,23 @@ namespace Sidetone.Gui
                 vocoderStarted = true;
                 ExternalAmbe.Use(path, retry: opt.Ambe != null);
             }
-            return ExternalAmbe.LoadedPath != null ? $"vocoder: external AMBE ({Path.GetFileName(ExternalAmbe.LoadedPath)})"
-                 : ExternalAmbe.Error != null ? $"warning: external AMBE vocoder not used, the built-in one is: {ExternalAmbe.Error}" : null;
+            return ExternalAmbe.LoadedPath != null ? $"vocoder: external ({Path.GetFileName(ExternalAmbe.LoadedPath)})"
+                 : ExternalAmbe.Error != null ? $"warning: external vocoder not used, the built-in one is: {ExternalAmbe.Error}" : null;
         }
 
         private bool vocoderStarted;
 
         /// <summary>What Settings' Vocoder section says.</summary>
         private string VocoderSummary() =>
-            ExternalAmbe.LoadedPath != null ? $"External AMBE vocoder: {ExternalAmbe.LoadedPath}. Calls that start from now on use it."
+            ExternalAmbe.LoadedPath != null ? $"External vocoder: {ExternalAmbe.LoadedPath}. Calls that start from now on use it."
             : ExternalAmbe.Error != null ? $"Built-in vocoder (libvocoder). The external one wasn't used: {ExternalAmbe.Error}"
-            : "Built-in vocoder (libvocoder). An external AMBE vocoder library (your own; Sidetone never ships one) can be used instead.";
+            : "Built-in vocoder (libvocoder). An external vocoder library (your own; Sidetone never ships one) can be used instead.";
 
         private async Task PickVocoder()
         {
             try
             {
-                IReadOnlyList<IStorageFile> files = await Storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose an AMBE vocoder library", AllowMultiple = false });
+                IReadOnlyList<IStorageFile> files = await Storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose a vocoder library", AllowMultiple = false });
                 // Android loads native code only from the app's own storage, so the library is always copied there
                 string path = files != null && files.Count > 0 ? await GuiPlatform.LocalPath(files[0], "vocoder", alwaysCopy: OperatingSystem.IsAndroid()) : null;
                 if (path == null)

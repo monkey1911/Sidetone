@@ -268,7 +268,7 @@ namespace Sidetone.Cli
                 // 23. text to speech and the time announcement
                 SpeechTests(tmp, cp, sys);
 
-                // 24. an external AMBE vocoder library (the Windows console's stub stands in for the real one)
+                // 24. an external vocoder library (the Windows console's stub stands in for the real one)
                 ExternalAmbeTests(tmp);
 
                 // 8. WAV writer

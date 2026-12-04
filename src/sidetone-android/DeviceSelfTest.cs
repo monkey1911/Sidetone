@@ -72,12 +72,12 @@ namespace Sidetone.Droid
             });
 
 #if !PLAY
-            // an external AMBE vocoder library: CI's check script puts the Windows console's stub, built freestanding (no C
-            // library, as the real port's libambe.so is), in the app's own storage, where Settings copies a chosen one
+            // an external vocoder library: CI's check script puts the Windows console's stub, built freestanding (no C
+            // library, as a real one may be), in the app's own storage, where Settings copies a chosen one
             string ambeStub = Path.Combine(AndroidPlatform.Instance.AppContext.FilesDir.AbsolutePath, "ambe-stub", "libambe-stub.so");
             if (File.Exists(ambeStub))
             {
-                Try("vocoder: an external AMBE library without a C library loads from the app's own storage, and P25 decodes through it", () =>
+                Try("vocoder: an external vocoder library without a C library loads from the app's own storage, and P25 decodes through it", () =>
                 {
                     bool used = ExternalAmbe.Use(ambeStub, retry: true);
                     VoiceDecoder decoder = new VoiceDecoder(VoiceCodec.Imbe);
@@ -91,7 +91,7 @@ namespace Sidetone.Droid
                 });
             }
             else
-                Log.Info(AndroidPlatform.LogTag, "SKIP: external AMBE vocoder: no stub library in the app's storage (CI's check script puts one there)");
+                Log.Info(AndroidPlatform.LogTag, "SKIP: external vocoder: no stub library in the app's storage (CI's check script puts one there)");
 #endif
 
             Try("folders: settings, data and logs are in the app's own storage, and settings save there", () =>

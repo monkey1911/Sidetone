@@ -389,13 +389,13 @@ namespace Sidetone.Cli
         /// Unlocks the local key file with the password remembered in the keyring, if there is one. If
         /// not, the TUI opens its key file box when it starts (K opens it again later).
         /// </summary>
-        /// <summary>Starts the external AMBE vocoder, if one is chosen; returns what to tell the operator, or null.</summary>
+        /// <summary>Starts the external vocoder, if one is chosen; returns what to tell the operator, or null.</summary>
         private static string UseAmbe(string path, bool fromOption)
         {
             if (string.IsNullOrWhiteSpace(path))
                 return null;
-            return ExternalAmbe.Use(path, retry: fromOption) ? $"vocoder: external AMBE ({Path.GetFileName(path)})"
-                 : $"warning: external AMBE vocoder not used, the built-in one is: {ExternalAmbe.Error}";
+            return ExternalAmbe.Use(path, retry: fromOption) ? $"vocoder: external ({Path.GetFileName(path)})"
+                 : $"warning: external vocoder not used, the built-in one is: {ExternalAmbe.Error}";
         }
 
         private static void UnlockKeyFile(Tui tui)
@@ -501,7 +501,7 @@ namespace Sidetone.Cli
             VoiceProcessing stages = new VoiceProcessing(lowCut, autoLevel, gate, limiter);
             VoiceProcessor proc = new VoiceProcessor(stages);
             if (ambe != null && !ExternalAmbe.Use(ambe, retry: true))
-                throw new ArgumentException($"external AMBE vocoder: {ExternalAmbe.Error}");
+                throw new ArgumentException($"external vocoder: {ExternalAmbe.Error}");
             VoiceEncoder encoder = vocoderPass ? new VoiceEncoder(VoiceCodec.Imbe) : null;
             VoiceDecoder decoder = vocoderPass ? new VoiceDecoder(VoiceCodec.Imbe) : null;
             List<short[]> output = new List<short[]>();

@@ -475,8 +475,8 @@ namespace Sidetone.Gui
             Check(set.RecordingFormat == DispatchConsole.FormatOpus && set.KeepDays.ItemCount == DispatchConsole.KeepDayChoices.Length + 1 && set.KeepDays.SelectedIndex == 0,
                   $"Settings: recordings are Opus by default, kept until a 'delete after' is chosen ({set.KeepDays.ItemCount} choices)");
             Check(set.KeepHistory && !set.HistorySecure, "Settings: the call history is kept between runs, without secure calls' audio, unless chosen");
-            Check(set.VocoderText.StartsWith("Built-in vocoder (libvocoder). An external AMBE", StringComparison.Ordinal),
-                  "Settings: the Vocoder section says the built-in vocoder is in use and an external AMBE library can be chosen");
+            Check(set.VocoderText.StartsWith("Built-in vocoder (libvocoder). An external vocoder", StringComparison.Ordinal),
+                  "Settings: the Vocoder section says the built-in vocoder is in use and an external library can be chosen");
             set.PressCopyLog();
             Check(set.LogResult.StartsWith("Copied ") && (w.View.LastCopiedLog ?? string.Empty).Contains("demo: a made-up system"),
                   $"Settings: Copy log puts the console's log on the clipboard ('{set.LogResult}')");

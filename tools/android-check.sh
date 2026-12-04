@@ -2,7 +2,7 @@
 # Runs Sidetone's on-device self-test on a running emulator (or a phone on adb), then takes screenshots
 # of the demo at phone and tablet sizes. CI runs it on an Android 11 emulator.
 #   tools/android-check.sh Sidetone-TAG-android.apk OUTDIR [STUB.so]
-# STUB.so: a stub AMBE vocoder library put in the app's own storage (needs adb root: an emulator), where the
+# STUB.so: a stub vocoder library put in the app's own storage (needs adb root: an emulator), where the
 # self-test loads it as an external vocoder.
 set -uo pipefail
 

@@ -63,7 +63,7 @@ There are two front ends over the same console:
 - [Encryption keys](#encryption-keys)
   - [Local key file](#local-key-file)
   - [Selectable encryption](#selectable-encryption)
-- [External AMBE vocoder](#external-ambe-vocoder)
+- [External vocoder](#external-vocoder)
 - [Radio aliases](#radio-aliases)
 - [Coming from dvmcli and dvmgui](#coming-from-dvmcli-and-dvmgui)
 - [Building from source](#building-from-source)
@@ -292,7 +292,7 @@ Other `listen` options:
 | `--output DEVICE` | Play to this audio output instead of the system default (see [Audio devices](#audio-devices)) |
 | `--player CMD` | Use a different player command than `pw-play` |
 | `--key-file FILE.ekc` | Use a local key file (see [Local key file](#local-key-file)); without it, the one chosen in the graphical console's Settings or the codeplug's |
-| `--ambe LIBRARY` | Use an external AMBE vocoder library (see [External AMBE vocoder](#external-ambe-vocoder)); without it, the one chosen in the graphical console's Settings, or the built-in vocoder |
+| `--ambe LIBRARY` | Use an external vocoder library (see [External vocoder](#external-vocoder)); without it, the one chosen in the graphical console's Settings, or the built-in vocoder |
 | `--verbose` | Log every network frame and fnecore debug messages |
 
 Press Ctrl+C to stop.
@@ -651,7 +651,7 @@ Turn stages on and off under **Mic processing** and **Receive** in Settings; cha
 ./sidetone-cli process mic-test.wav processed.wav --vocoder
 ```
 
-With `--ambe LIBRARY` instead of `--vocoder`, the audio goes through an [external AMBE vocoder](#external-ambe-vocoder), to compare the two.
+With `--ambe LIBRARY` instead of `--vocoder`, the audio goes through an [external vocoder](#external-vocoder), to compare the two.
 
 It prints the speech and peak levels before and after. The same switches as Settings are available: `--gate`, `--no-low-cut`, `--no-auto-level` and `--no-limiter`. The input must be 8 kHz mono 16-bit WAV; the error message says how to convert other files with ffmpeg.
 
@@ -869,11 +869,11 @@ A channel with `selectable_encryption: true` in the codeplug can have its **tran
 
 Receive is not affected: the channel still decrypts what it hears. Channels without that codeplug setting can't be switched, and it can't be changed in the middle of a transmission.
 
-## External AMBE vocoder
+## External vocoder
 
-Sidetone encodes and decodes voice with its built-in vocoder (libvocoder, from DVMProject). Like the Windows console, which uses an `AMBE.DLL` placed next to it, Sidetone can use an **external AMBE vocoder** instead: a library with the API of DVSI's `AMBE.dll`, which you supply. DVSI's code is proprietary, so Sidetone never includes or downloads one; use only a library you are entitled to use.
+Sidetone encodes and decodes voice with its built-in vocoder (libvocoder, from DVMProject). Like the Windows console, it can use an **external vocoder** instead: a native library you supply. Sidetone doesn't include one; use only a library you are entitled to use.
 
-It's used for P25 (full rate, the 88-bit IMBE codeword) and DMR (half rate, the 49 bits inside DMR's AMBE codeword) on receive and transmit, and for replays, recordings' audio and announcements. Tone frames are unchanged (they are ready-made codewords). Sidetone calls it exactly as the Windows console calls `AMBE.DLL`, with the same encoder settings (noise suppression and automatic level on).
+It's used for P25 (full rate) and DMR (half rate) on receive and transmit, and for replays, recordings' audio and announcements. Tone frames are unchanged (they are ready-made codewords). Sidetone calls it the same way the Windows console does, with the same encoder settings (noise suppression and automatic level on).
 
 Sidetone uses the first of these that is set:
 
@@ -881,11 +881,11 @@ Sidetone uses the first of these that is set:
 2. the library chosen under **Vocoder** in the graphical console's Settings (**Choose library…**; **Use the built-in one** goes back)
 3. none: the built-in vocoder
 
-A change in Settings applies from the next call on. The log says which vocoder is in use when the console starts. The library has to be a native one for the computer it runs on (`libambe.so` on Linux and Android, `AMBE.dll` on Windows): the original `AMBE.dll` is 32-bit x86, and Sidetone is 64-bit, so it can't load it. Sidetone checks a library when it loads it (the AMBE functions are there, and a frame goes through each direction and rate); if it can't be used, the log says why and the built-in vocoder is used. A library that crashes takes Sidetone with it (it's native code); Sidetone then skips it at the next start, and says so, until it is chosen again.
+A change in Settings applies from the next call on. The log says which vocoder is in use when the console starts. The library has to be a native 64-bit one for the computer it runs on (`.so` on Linux and Android, `.dll` on Windows); a 32-bit library can't be loaded. Sidetone checks a library when it loads it (the functions it needs are there, and a frame goes through each direction and rate); if it can't be used, the log says why and the built-in vocoder is used. A library that crashes takes Sidetone with it (it's native code); Sidetone then skips it at the next start, and says so, until it is chosen again.
 
 **Android.** The APK from the GitHub releases has the Vocoder section in Settings: the chosen file is copied into Sidetone's own storage (Android loads native code only from there), so it must be built for the phone's CPU (arm64-v8a on almost every phone). The Google Play version doesn't have it: Play doesn't allow an app to load native code it didn't ship.
 
-**Not on the air yet.** Checked so far: the self-tests (with a stand-in library), and a native build of the API on Linux ARM64 against the original 32-bit DLL (the same bits out for the same audio, called the Windows console's way) and with speech.
+**Not on the air yet.** Checked so far: the self-tests (with a stand-in library), and a local test with recorded speech on Linux ARM64.
 
 ## Radio aliases
 

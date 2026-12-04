@@ -80,7 +80,7 @@ jobs:
             case "$desc" in *"$ELF"*) ;; *) echo "::error::$f is not $ELF"; exit 1;; esac
           done
 
-      # the Windows console's stub AMBE.DLL (no vocoder in it) as a shared library, for the external vocoder checks;
+      # the Windows console's stub vocoder library (no vocoder in it) as a shared library, for the external vocoder checks;
       # built outside out/, so it's never packaged
       - name: Stub AMBE library
         run: |
@@ -323,7 +323,7 @@ jobs:
             signing=(-p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$RUNNER_TEMP/sidetone.keystore"
                      "-p:AndroidSigningKeyAlias=$KEY_ALIAS" "-p:AndroidSigningKeyPass=env:STORE_PASS" "-p:AndroidSigningStorePass=env:STORE_PASS")
           fi
-          # the APK (GitHub releases) can load an external AMBE vocoder library; the Play bundle is built without that
+          # the APK (GitHub releases) can load an external vocoder library; the Play bundle is built without that
           # (SidetonePlay defines PLAY), since Play doesn't allow an app to load native code it didn't ship
           dotnet publish src/sidetone-android/sidetone-android.csproj -c Release -o out/android -p:AndroidPackageFormats=apk "${signing[@]}"
           dotnet publish src/sidetone-android/sidetone-android.csproj -c Release -o out/android-play -p:AndroidPackageFormats=aab -p:SidetonePlay=true "${signing[@]}"
@@ -352,7 +352,7 @@ jobs:
           done
           exit $bad
 
-      # the Windows console's stub AMBE.DLL, freestanding (no C library, as the real port's libambe.so is), so the
+      # the Windows console's stub vocoder library, freestanding (no C library, as a real one may be), so the
       # emulator's self-test can load an external vocoder library from the app's own storage; never packaged
       - name: Stub AMBE library for the emulator
         run: |
