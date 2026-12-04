@@ -8,7 +8,8 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
 
 ## State at hand-off (2026-11-16)
 
-- Version **0.44.0** on `main` (set once, in `src/Directory.Build.props`): an **external vocoder** (`ExternalAmbe.cs`),
+- Version **0.44.1** on `main` (set once, in `src/Directory.Build.props`): 0.44.0 reworded (public text says "external
+  vocoder") and a Windows self-test race fixed. 0.44.0: an **external vocoder** (`ExternalAmbe.cs`),
   as the Windows console's: a native library with the same API, supplied by the operator, never shipped or in CI. **Public
   text (README, release notes, UI, commits) says "external vocoder" and never names the vendor's DLL** (the owner's rule).
   `VoiceDecoder`/`VoiceEncoder` wrap every decoder and encoder (receivers, transmitters, recall, announcements) and pick it
