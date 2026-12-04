@@ -2384,6 +2384,14 @@ zones:
                   $"FNE address: a name that can't be found, a scheme or a port each get a plain reason, without the address in it (for the debug log) ({unknown})");
         }
 
+        // the debug log may be appending on another thread: Windows refuses a plain read while it's open for writing
+        private static string ReadShared(string path)
+        {
+            using FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using StreamReader r = new StreamReader(f);
+            return r.ReadToEnd();
+        }
+
         private static void DebugLogTests(string tmp)
         {
             string dir = Path.Combine(tmp, "debug"), consoleLogs = Path.Combine(tmp, "debug-console-logs");
@@ -2398,7 +2406,7 @@ zones:
                 DebugLog.Mark("codeplug", "loading test.yml (1234 bytes)");
                 try { throw new InvalidOperationException("outer", new FormatException("inner")); }
                 catch (InvalidOperationException ex) { DebugLog.Exception("codeplug", "test.yml wasn't opened", ex); }
-                string today = File.ReadAllText(Directory.GetFiles(dir, "debug-*.log").Single());
+                string today = ReadShared(Directory.GetFiles(dir, "debug-*.log").Single());
                 Check(today.Contains("start: Sidetone") && today.Contains("codeplug: loading test.yml (1234 bytes)") && DebugLog.Step == "codeplug: loading test.yml (1234 bytes)" &&
                       today.Contains("System.InvalidOperationException: outer") && today.Contains("caused by System.FormatException: inner") && today.Contains("at Sidetone"),
                       "debug log: each line is on disk at once (it survives a crash), with the step it's on and exceptions with their stack traces");
@@ -2413,7 +2421,7 @@ zones:
                 Volatile.Write(ref frozen, false);
                 release.Set();
                 Thread.Sleep(300);
-                string later = File.ReadAllText(Directory.GetFiles(dir, "debug-*.log").Single());
+                string later = ReadShared(Directory.GetFiles(dir, "debug-*.log").Single());
                 Check(later.Contains("the UI hasn't answered for 0 s; it was on: codeplug: loading test.yml") && later.Contains("freeze: the UI answered again after"),
                       "debug log: a frozen UI is written down with the step it was on, and again when it answers");
 
