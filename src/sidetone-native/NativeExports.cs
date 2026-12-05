@@ -43,6 +43,24 @@ namespace Sidetone.Native
         [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_status")]
         public static IntPtr Status(IntPtr env, IntPtr cls) => ToJava(env, Guard(StatusText));
 
+        /// <summary>
+        /// String state(): for the pane's cards, one tab-separated line per item. First "console", connected systems,
+        /// systems, focused channel (0-based), audio backend; then per channel: name, talkgroup text, listening (1/0),
+        /// activity (ChannelActivity), status text, muted (1/0). "stopped" when no console runs.
+        /// </summary>
+        [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_state")]
+        public static IntPtr State(IntPtr env, IntPtr cls) => ToJava(env, Guard(() => OnConsole(c =>
+        {
+            static string F(object v) => (v?.ToString() ?? string.Empty).Replace('\t', ' ').Replace('\n', ' ');
+            IEnumerable<string> lines = new[] { string.Join("\t", "console", c.ConnectedCount, systemCount, c.FocusIndex, F(AudioBackend.Current.Name)) }
+                .Concat(c.Channels.Select(ch =>
+                {
+                    ChannelStatus st = c.GetStatus(ch);
+                    return string.Join("\t", F(ch.Cfg.Name), F(ch.TgText), ch.Selected ? 1 : 0, st.Activity, F(st.Text), st.Muted ? 1 : 0);
+                }));
+            return string.Join("\n", lines);
+        })));
+
         /// <summary>void ptt(boolean down): hold-to-talk on the focused channel.</summary>
         [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_ptt")]
         public static void Ptt(IntPtr env, IntPtr cls, byte down) => Guard(() => OnConsole(c => { c.HoldToTalk(down != 0); return null; }));

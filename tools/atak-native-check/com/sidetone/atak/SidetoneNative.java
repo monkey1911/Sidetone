@@ -14,6 +14,7 @@ public final class SidetoneNative {
     public static native void ptt(boolean down);
     public static native void focus(int index);
     public static native void toggleListen(int index);
+    public static native String state();
 
     public static void main(String[] args) throws Exception {
         System.load(args[0]);
@@ -31,6 +32,9 @@ public final class SidetoneNative {
         focus(1);
         String moved = status();
         System.out.println(moved);
+        String state = state();
+        System.out.println(state.replace('\t', '|'));
+        String[] lines = state.split("\n");
         stop();
         String after = status();
         System.out.println("after stop: " + after);
@@ -42,6 +46,8 @@ public final class SidetoneNative {
                 && st.contains("connecting to") && st.contains("> 1 [off]")
                 && moved.contains("  1 [listening]") && moved.contains("> 2 ") && moved.contains("not connected to the FNE yet")
                 && !moved.contains("DllNotFound")
+                && lines.length == 3 && lines[0].startsWith("console\t0\t1\t1\t")
+                && lines[1].startsWith("Calling\ttg 504\t1\t") && lines[2].startsWith("Secure\ttg 500\t0\t")
                 && after.equals("stopped") && !bad.isEmpty();
         System.out.println(ok ? "ATAK NATIVE CHECK PASSED" : "ATAK NATIVE CHECK FAILED");
         System.exit(ok ? 0 : 1);
