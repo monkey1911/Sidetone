@@ -54,7 +54,7 @@ The Third Party Pipeline (TPP) builds and signs plugins from a source zip: one r
    ```bash
    python3 -I atak/tpp/make-zips.py --sdk 5.9.0=<path>/ATAK-CIV-5.9.0.4-SDK --sdk 4.5.1=<path>/atak-civ
    ```
-4. Check that each builds the way the TPP will. Unzip it inside its SDK (5.9: `samples/`, 4.5.1: `plugin-examples/`), where takdev finds the SDK without TAK's servers. Add a `local.properties` with `sdk.dir`; 4.5.1 also needs signing keys there (`takReleaseKeyFile`, `takReleaseKeyFilePassword`, `takReleaseKeyAlias`, `takReleaseKeyPassword`, and the same four for Debug). Then run `./gradlew assembleCivRelease` in the unzipped folder, with JDK 17 like the TPP (`JAVA_HOME=/usr/lib/jvm/java-17-openjdk`). 4.5.1 also needs Android platform 30 and build-tools 30.0.2.
+4. Check that each builds the way the TPP will. Unzip it inside its SDK (5.9: `samples/`, 4.5.1: `plugin-examples/`), where takdev finds the SDK without TAK's servers. Add a `local.properties` with `sdk.dir`; Leave out signing keys, as the TPP does: 4.5.1 then signs with the Android debug key, which the TPP replaces. Then run `./gradlew assembleCivRelease` in the unzipped folder, with JDK 17 like the TPP (`JAVA_HOME=/usr/lib/jvm/java-17-openjdk`). 4.5.1 also needs Android platform 30 and build-tools 30.0.2.
 5. Upload the zips at tak.gov → Third Party Pipeline. It emails when builds start and finish; the result zip has `build.log`, the Fortify scan and, if it built, the signed APK.
 
 A TPP-built APK runs only on a production (release) ATAK: the TPP builds it against production ATAK's obfuscated class names, which the developer ATAK doesn't have (it fails with `NoClassDefFoundError: gov/tak/api/plugin/a`). Test it on a device with production ATAK, not the developer one.

@@ -113,6 +113,13 @@ def getValueFromPropertiesFile = { propFile, key ->
     return prop.get(key)
 }
 """, "takdev apply")
+    # the template stops when local.properties has no signing key, and the TPP gives it none (it signs the APK itself
+    # afterwards): without one, sign the release with the debug key instead, like the 5.9 template's built-in key
+    app = replace(app, '                 throw new GradleException("No signing key configured!")\n', "                 return\n",
+                  "signing throws (debug and release)", 2)
+    app = replace(app, "            signingConfig signingConfigs.release\n",
+                  "            signingConfig signingConfigs.release.storeFile != null ? signingConfigs.release : signingConfigs.debug\n",
+                  "release signingConfig")
     app = replace(app, "compileSdkVersion 26", "compileSdkVersion 30", "compileSdk")
     # only CIV: that's what the TPP builds and what has been tested
     app = sub(app, r"    productFlavors \{\n.*?\n    \}\n\n    packagingOptions",
