@@ -3,7 +3,8 @@ package com.sidetone.atak;
 /*
  * Drives libsidetone.so the way the ATAK plugin does (same class name, same native methods), on a
  * desktop JVM. Used by CI job atak-native and locally:
- *   java -cp tools/atak-native-check com.sidetone.atak.SidetoneNative LIB CODEPLUG STATEDIR
+ *   java -cp tools/atak-native-check com.sidetone.atak.SidetoneNative LIB CODEPLUG STATEDIR [external]
+ * With "external", a vocoder library (the AMBE stub) is beside the codeplug as libambe.so, and must be in use.
  * Prints the status and ends with "ATAK NATIVE CHECK PASSED" or exits 1.
  */
 public final class SidetoneNative {
@@ -48,7 +49,10 @@ public final class SidetoneNative {
         System.out.println("missing codeplug: " + bad);
         stop();
 
-        boolean ok = !v.startsWith("error") && started.isEmpty() && st.contains("Sidetone " + v)
+        boolean external = args.length > 3 && args[3].equals("external");
+        boolean vocoderOk = external ? lines[0].endsWith("\texternal vocoder") && st.contains("vocoder: external (libambe.so)")
+                                     : lines[0].endsWith("\tbuilt-in vocoder");
+        boolean ok = vocoderOk && !v.startsWith("error") && started.isEmpty() && st.contains("Sidetone " + v)
                 && st.contains("connecting to") && st.contains("> 1 [off]")
                 && moved.contains("  1 [listening]") && moved.contains("> 2 ") && moved.contains("not connected to the FNE yet")
                 && !moved.contains("DllNotFound")

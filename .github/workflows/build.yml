@@ -438,6 +438,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/classes" "$RUNNER_TEMP/state"
           javac -d "$RUNNER_TEMP/classes" tools/atak-native-check/com/sidetone/atak/SidetoneNative.java
           java -cp "$RUNNER_TEMP/classes" com.sidetone.atak.SidetoneNative "$PWD/out/native-linux-x64/libsidetone.so" "$RUNNER_TEMP/codeplug.yml" "$RUNNER_TEMP/state"
+          # again with the AMBE stub beside the codeplug as libambe.so: the external vocoder must be loaded from there
+          gcc -shared -fPIC -O2 "-D__declspec(x)=" "-D__cdecl=" -o "$RUNNER_TEMP/libambe.so" extern/dvmconsole/tools/AmbeHost/test/stub_ambe.c
+          rm -rf "$RUNNER_TEMP/state" && mkdir -p "$RUNNER_TEMP/state"
+          java -cp "$RUNNER_TEMP/classes" com.sidetone.atak.SidetoneNative "$PWD/out/native-linux-x64/libsidetone.so" "$RUNNER_TEMP/codeplug.yml" "$RUNNER_TEMP/state" external
 
       - name: NDK on the PATH
         run: |

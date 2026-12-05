@@ -52,7 +52,8 @@ namespace Sidetone.Native
         public static IntPtr State(IntPtr env, IntPtr cls) => ToJava(env, Guard(() => OnConsole(c =>
         {
             static string F(object v) => (v?.ToString() ?? string.Empty).Replace('\t', ' ').Replace('\n', ' ');
-            IEnumerable<string> lines = new[] { string.Join("\t", "console", c.ConnectedCount, systemCount, c.FocusIndex, F(AudioBackend.Current.Name)) }
+            string vocoder = ExternalAmbe.LoadedPath != null ? "external vocoder" : "built-in vocoder";
+            IEnumerable<string> lines = new[] { string.Join("\t", "console", c.ConnectedCount, systemCount, c.FocusIndex, F(AudioBackend.Current.Name), vocoder) }
                 .Concat(c.Channels.Select(ch =>
                 {
                     ChannelStatus st = c.GetStatus(ch);
@@ -123,6 +124,7 @@ namespace Sidetone.Native
                 Environment.SetEnvironmentVariable("HOME", stateDir);
 
                 AudioBackend.Current = AAudioBackend.Available ? new AAudioBackend() : new NoAudioBackend("no AAudio here (it needs Android 8 or newer)");
+                string vocoderNote = UseVocoder(codeplugPath, stateDir);
                 Codeplug cp = CodeplugLoader.Load(codeplugPath);
                 // the settings file (listening channels, focus, volumes) under XDG_CONFIG_HOME, as the desktop app keeps it
                 DispatchConsole c = new DispatchConsole(cp, cp.Systems, TimeSpan.FromSeconds(120), logFile: null, settingsPath: AppSettings.DefaultPath)
@@ -159,8 +161,42 @@ namespace Sidetone.Native
                     return startError;
                 console = c;
                 systemCount = cp.Systems?.Count ?? 0;
+                if (vocoderNote != null)
+                    c.AddLog(vocoderNote);
                 return string.Empty;
             }
+        }
+
+        /// <summary>The external vocoder library's name, looked for beside the codeplug.</summary>
+        public const string VocoderFile = "libambe.so";
+
+        /// <summary>
+        /// Uses libambe.so from beside the codeplug, if it's there, else the built-in vocoder. Android loads native code only
+        /// from the app's own storage (shared storage is mounted noexec), so it's copied into stateDir first, by a rename, as a
+        /// library already loaded must not be overwritten in place. A changed file is a new choice: it's tried even if the last
+        /// one crashed (ExternalAmbe's marker). Returns a line for the log, or null.
+        /// </summary>
+        internal static string UseVocoder(string codeplugPath, string stateDir)
+        {
+            string source = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(codeplugPath)) ?? ".", VocoderFile);
+            if (!File.Exists(source))
+            {
+                ExternalAmbe.Use(null);
+                return null;
+            }
+            string copy = Path.Combine(stateDir, "vocoder", VocoderFile);
+            bool changed = !File.Exists(copy) || !File.ReadAllBytes(copy).AsSpan().SequenceEqual(File.ReadAllBytes(source));
+            if (changed)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(copy));
+                File.Copy(source, copy + ".tmp", overwrite: true);
+                File.Move(copy + ".tmp", copy, overwrite: true);
+            }
+            if (changed && ExternalAmbe.LoadedPath == copy)
+                return $"vocoder: a new {VocoderFile} is used after ATAK restarts (the old one is loaded)";
+            return ExternalAmbe.Use(copy, retry: changed)
+                ? $"vocoder: external ({VocoderFile})"
+                : $"warning: external vocoder not used, the built-in one is: {ExternalAmbe.Error}";
         }
 
         internal static string StatusText()

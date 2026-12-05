@@ -951,6 +951,7 @@ The Android app (`src/sidetone-android`) needs the .NET `android` workload, Java
 - `src/sidetone-cli` is the terminal front end: the TUI (which derives from `DispatchConsole`), the commands and the self-test.
 - `src/sidetone` is the graphical front end (Avalonia): `ConsoleView` (the whole console: cards, boxes, themes, the phone layout) over a `DispatchConsole`, in a desktop window.
 - `src/sidetone-android` is the Android app: the same `ConsoleView` in an Android activity, with Android's audio, a foreground service, text to speech, the Keystore and a hardware PTT key. It compiles `src/sidetone`'s sources (all but its `Program.cs`).
+- `src/sidetone-native` is experimental groundwork for running Sidetone inside ATAK as a plugin: `sidetone-core` compiled ahead of time (NativeAOT) into `libsidetone.so`, with JNI functions an ATAK plugin calls and audio through Android's AAudio. An external vocoder is `libambe.so` beside the codeplug. CI's `atak-native` job builds it for Android arm64, with OpenSSL and libvocoder, and checks it from Java (`tools/atak-native-check`). The plugin itself isn't in this repository.
 
 ## License
 

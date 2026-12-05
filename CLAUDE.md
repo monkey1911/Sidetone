@@ -318,7 +318,8 @@ src/sidetone-android/       Sidetone for Android (net10.0-android, API 30+, targ
 src/sidetone-native/        libsidetone.so for the Sidetone ATAK plugin (experimental, 2026-12): sidetone-core through NativeAOT,
                             JNI exports in NativeExports.cs (class com.sidetone.atak.SidetoneNative: version, start, status,
                             stop, ptt, focus, toggleListen, state; run on the console thread through a queue), audio through
-                            AAudio (AAudioBackend.cs, Android's default devices only); libvocoder loads from beside
+                            AAudio (AAudioBackend.cs, Android's default devices only); an external vocoder is libambe.so
+                            beside the codeplug, copied into the state folder and loaded (UseVocoder); libvocoder loads from beside
                             libsidetone (a DllImport resolver). apply-patches.sh patches the submodules first (patches/: fnecore's
                             Reflection.Emit memset, which NativeAOT can't run); only this build uses them
 extern/dvmconsole           submodule: monkey1911/dvmconsole-ARM64, branch dev (the Windows console, R02A00)
