@@ -1,0 +1,46 @@
+diff --git i/FneUtils.cs w/FneUtils.cs
+index 82b0e73..2fdb386 100644
+--- i/FneUtils.cs
++++ w/FneUtils.cs
+@@ -28,29 +28,6 @@ namespace fnecore
+     public class FneUtils
+     {
+         private static readonly byte[] BIT_MASK_TABLE = new byte[8] { 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
+-        private static Action<IntPtr, byte, int> memsetDelegate;
+-
+-        /*
+-        ** Methods
+-        */
+-
+-        /// <summary>
+-        /// Static initializer for the <see cref="FneUtils"/> class.
+-        /// </summary>
+-        static FneUtils()
+-        {
+-            DynamicMethod dynamicMethod = new DynamicMethod("Memset", MethodAttributes.Public | MethodAttributes.Static, CallingConventions.Standard,
+-                null, new[] { typeof(IntPtr), typeof(byte), typeof(int) }, typeof(FneUtils), true);
+-
+-            ILGenerator generator = dynamicMethod.GetILGenerator();
+-            generator.Emit(OpCodes.Ldarg_0);
+-            generator.Emit(OpCodes.Ldarg_1);
+-            generator.Emit(OpCodes.Ldarg_2);
+-            generator.Emit(OpCodes.Initblk);
+-            generator.Emit(OpCodes.Ret);
+-
+-            memsetDelegate = (Action<IntPtr, byte, int>)dynamicMethod.CreateDelegate(typeof(Action<IntPtr, byte, int>));
+-        }
+ 
+         /// <summary>
+         /// 
+@@ -103,9 +80,8 @@ namespace fnecore
+         /// <param name="length"></param>
+         public static void Memset(byte[] array, byte what, int length)
+         {
+-            GCHandle gcHandle = GCHandle.Alloc(array, GCHandleType.Pinned);
+-            memsetDelegate(gcHandle.AddrOfPinnedObject(), what, length);
+-            gcHandle.Free();
++            // Array.Fill instead of an emitted initblk: same result, and works where code can't be generated at run time (NativeAOT)
++            Array.Fill(array, what, 0, length);
+         }
+ 
+         /// <summary>

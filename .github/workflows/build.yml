@@ -397,6 +397,99 @@ jobs:
   # macOS: one universal Sidetone.app (both complete builds and a universal launcher, packaging/macos), built and
   # tested on Apple silicon; the Intel half is tested on an Intel runner by the next job. Runners have no sound
   # devices, so audio is checked only as far as starting PortAudio and listing what's there.
+  atak-native:
+    # libsidetone.so (sidetone-core through NativeAOT) for the Sidetone ATAK plugin, with the native
+    # libraries it needs on Android: libvocoder, and OpenSSL for .NET's cryptography. Android arm64 only.
+    name: atak-native (arm64 libraries)
+    runs-on: ubuntu-24.04
+
+    env:
+      OPENSSL_VERSION: '3.5.4'
+      ANDROID_API: '24'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Apply the NativeAOT patches
+        run: src/sidetone-native/apply-patches.sh
+
+      - name: Check the exports from Java (linux-x64 build)
+        run: |
+          dotnet publish src/sidetone-native/sidetone-native.csproj -c Release -r linux-x64 -o out/native-linux-x64
+          sed -n '/private const string SampleCodeplug = @"/,/^";/p' src/sidetone-cli/SelfTest.cs | sed '1d;$d' | sed 's/""/"/g' > "$RUNNER_TEMP/codeplug.yml"
+          mkdir -p "$RUNNER_TEMP/classes" "$RUNNER_TEMP/state"
+          javac -d "$RUNNER_TEMP/classes" tools/atak-native-check/com/sidetone/atak/SidetoneNative.java
+          java -cp "$RUNNER_TEMP/classes" com.sidetone.atak.SidetoneNative "$PWD/out/native-linux-x64/libsidetone.so" "$RUNNER_TEMP/codeplug.yml" "$RUNNER_TEMP/state"
+
+      - name: NDK on the PATH
+        run: |
+          echo "NDK: $ANDROID_NDK_LATEST_HOME"
+          echo "$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+
+      - name: Build OpenSSL for Android
+        run: |
+          curl -fsSLO "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz"
+          curl -fsSLO "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz.sha256"
+          echo "$(cut -d' ' -f1 "openssl-$OPENSSL_VERSION.tar.gz.sha256")  openssl-$OPENSSL_VERSION.tar.gz" | sha256sum -c
+          tar -xzf "openssl-$OPENSSL_VERSION.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/openssl-$OPENSSL_VERSION"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          ./Configure android-arm64 -D__ANDROID_API__=$ANDROID_API shared no-tests no-docs no-apps -Wl,-z,max-page-size=16384
+          make -j"$(nproc)" build_libs
+          mkdir -p "$GITHUB_WORKSPACE/out/atak-native"
+          cp libcrypto.so libssl.so "$GITHUB_WORKSPACE/out/atak-native/"
+
+      - name: Build libvocoder for Android
+        run: |
+          cmake -S extern/dvmvocoder -B build/vocoder-atak -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$ANDROID_API -DANDROID_STL=c++_static \
+            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+          cmake --build build/vocoder-atak -j"$(nproc)"
+          cp "$(find build/vocoder-atak -name 'libvocoder.so' | head -1)" out/atak-native/
+
+      - name: Build libsidetone for Android (NativeAOT, linux-bionic-arm64)
+        run: |
+          dotnet publish src/sidetone-native/sidetone-native.csproj -c Release -r linux-bionic-arm64 \
+            -p:DisableUnsupportedError=true -p:PublishAotUsingRuntimePack=true -p:ObjCopyName=llvm-objcopy \
+            -o out/bionic
+          cp out/bionic/libsidetone.so out/atak-native/
+
+      - name: Check the libraries
+        run: |
+          cd out/atak-native
+          ls -la
+          fail=0
+          for so in *.so; do
+            soname=$(llvm-readelf -d "$so" | sed -n 's/.*Library soname: \[\(.*\)\]/\1/p')
+            align=$(llvm-readelf -lW "$so" | awk '$1=="LOAD"{print $NF}' | sort -u | tr '\n' ' ')
+            echo "$so: soname=${soname:-none} LOAD alignment=$align"
+            [ "$soname" = "$so" ] || { echo "::error::$so: the SONAME must be its file name, so the plugin can preload it"; fail=1; }
+            for a in $align; do [ $((a)) -ge 16384 ] || { echo "::error::$so isn't 16 KB aligned"; fail=1; }; done
+          done
+          llvm-readelf --dyn-syms libsidetone.so | grep -c 'Java_com_sidetone_atak_SidetoneNative_' | xargs echo "JNI exports:"
+          exit $fail
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: sidetone-atak-native-arm64
+          path: out/atak-native/*.so
+
   macos:
     name: macos (universal .app)
     runs-on: macos-15

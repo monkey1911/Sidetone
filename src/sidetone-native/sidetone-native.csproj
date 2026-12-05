@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    sidetone-native: sidetone-core compiled ahead of time into one shared library, libsidetone.so,
+    for the Sidetone ATAK plugin, which calls it through JNI (NativeExports.cs).
+    Android (linux-bionic-arm64) is built in CI, job atak-native, because the NDK runs on x86-64 hosts only.
+    A linux-arm64 or linux-x64 build works locally; tools/atak-native-check drives it from Java.
+  -->
+  <PropertyGroup>
+    <AssemblyName>libsidetone</AssemblyName>
+    <RootNamespace>Sidetone.Native</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <!-- Android has no ICU for the runtime to load -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\sidetone-core\sidetone-core.csproj" />
+    <!-- YamlDotNet reads the codeplug by reflection: keep the core's types and YamlDotNet whole -->
+    <TrimmerRootAssembly Include="sidetone-core" />
+    <TrimmerRootAssembly Include="YamlDotNet" />
+  </ItemGroup>
+
+  <!-- Android: the documented NativeAOT workaround (dotnet/runtime#92272), 16 KB pages, and a SONAME so the plugin can preload it -->
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux-bionic'))">
+    <LinkerArg Include="-Wl,--undefined-version" />
+    <LinkerArg Include="-Wl,-z,max-page-size=16384" />
+    <LinkerArg Include="-Wl,-soname,libsidetone.so" />
+  </ItemGroup>
+
+</Project>

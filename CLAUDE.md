@@ -315,12 +315,17 @@ src/sidetone/               graphical front end (Avalonia 12.1.6), namespace Sid
                             MainWindow only its desktop frame
 src/sidetone-android/       Sidetone for Android (net10.0-android, API 30+, targets 36, org.sidetone.app): compiles
                             src/sidetone's sources (all but Program.cs) and adds the activity, audio, service, TTS, keystore
+src/sidetone-native/        libsidetone.so for the Sidetone ATAK plugin (experimental, 2026-12): sidetone-core through NativeAOT,
+                            JNI exports in NativeExports.cs (class com.sidetone.atak.SidetoneNative: version, start, status,
+                            stop), no audio yet. apply-patches.sh patches the submodules first (patches/: fnecore's
+                            Reflection.Emit memset, which NativeAOT can't run); only this build uses them
 extern/dvmconsole           submodule: monkey1911/dvmconsole-ARM64, branch dev (the Windows console, R02A00)
 extern/dvmvocoder           submodule: DVMProject/dvmvocoder main at e7ab96e (v0.2 plus the m_autoGain fix), built by CMake into libvocoder.so
 packaging/                  icons (sidetone-1024.png for macOS), macos/ (universal .app), windows/ (Inno Setup), sidetone.desktop (for packages; the dvmcli/dvmgui wrappers went in 0.29),
                             appimage/ (AppRun, build-appimage.sh: pinned appimagetool 1.9.1 + runtime 20251108,
                             SHA-256 checked), arch/ (PKGBUILD.in template + make-pkgbuild.sh, sidetone.install)
-tools/                      ci-status.sh, ci-screenshots.sh (see Testing), android-check.sh (the emulator self-test)
+tools/                      ci-status.sh, ci-screenshots.sh (see Testing), android-check.sh (the emulator self-test),
+                            atak-native-check/ (Java harness for libsidetone's JNI exports)
 .github/workflows/build.yml the only CI workflow ("Build"; Linux, Android, macOS and Windows)
 ```
 
@@ -430,6 +435,15 @@ read the PNG directly, with no CI round trip.
 Linux (`dotnet publish -r osx-arm64` compiles and catches errors), but libvocoder, signing and the .app
 need a Mac. PortAudio also runs on Linux (ALSA), so `PortAudioBackend` can be exercised here from a
 scratch program (play silence only).
+
+**libsidetone for the ATAK plugin** (job `atak-native`): checks the exports from Java on a linux-x64 build,
+then builds OpenSSL (.NET's cryptography needs it on Android), libvocoder and libsidetone (linux-bionic-arm64)
+for Android API 24, checks each `.so` for a SONAME equal to its file name (the plugin preloads them by path)
+and 16 KB alignment, and uploads `sidetone-atak-native-arm64`. Locally (ARM64, no clang):
+`src/sidetone-native/apply-patches.sh`, then `dotnet publish src/sidetone-native/sidetone-native.csproj -c Release
+-r linux-arm64 -p:CppCompilerAndLinker=gcc -o out/native-linux-arm64`, then the Java harness as in the job
+(`ATAK NATIVE CHECK PASSED`); `git -C extern/dvmconsole/fnecore checkout FneUtils.cs` undoes the patch.
+An exception escaping any thread of libsidetone ends the whole host process (ATAK), so exports must catch everything.
 
 **Android builds happen in CI only** (job `android`): the NDK that builds libvocoder for Android runs on
 x86-64 hosts only, and this Surface is ARM64 with little disk. The job builds libvocoder for arm64-v8a

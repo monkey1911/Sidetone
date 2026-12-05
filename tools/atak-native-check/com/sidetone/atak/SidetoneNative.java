@@ -1,0 +1,36 @@
+package com.sidetone.atak;
+
+/*
+ * Drives libsidetone.so the way the ATAK plugin does (same class name, same native methods), on a
+ * desktop JVM. Used by CI job atak-native and locally:
+ *   java -cp tools/atak-native-check com.sidetone.atak.SidetoneNative LIB CODEPLUG STATEDIR
+ * Prints the status and ends with "ATAK NATIVE CHECK PASSED" or exits 1.
+ */
+public final class SidetoneNative {
+    public static native String version();
+    public static native String start(String codeplugPath, String stateDir);
+    public static native String status();
+    public static native void stop();
+
+    public static void main(String[] args) throws Exception {
+        System.load(args[0]);
+        String v = version();
+        System.out.println("version: " + v);
+        String started = start(args[1], args[2]);
+        System.out.println("start: " + (started.isEmpty() ? "ok" : started));
+        Thread.sleep(3000);
+        String st = status();
+        System.out.println(st);
+        stop();
+        String after = status();
+        System.out.println("after stop: " + after);
+        String bad = start(args[2] + "/no-such-codeplug.yml", args[2]);
+        System.out.println("missing codeplug: " + bad);
+        stop();
+
+        boolean ok = !v.startsWith("error") && started.isEmpty() && st.contains("Sidetone " + v)
+                && st.contains("connecting to") && after.equals("stopped") && !bad.isEmpty();
+        System.out.println(ok ? "ATAK NATIVE CHECK PASSED" : "ATAK NATIVE CHECK FAILED");
+        System.exit(ok ? 0 : 1);
+    }
+}
