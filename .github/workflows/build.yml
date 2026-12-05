@@ -430,6 +430,10 @@ jobs:
       - name: Check the exports from Java (linux-x64 build)
         run: |
           dotnet publish src/sidetone-native/sidetone-native.csproj -c Release -r linux-x64 -o out/native-linux-x64
+          # listening to a channel loads libvocoder from beside libsidetone
+          cmake -S extern/dvmvocoder -B build/vocoder-x64 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/vocoder-x64 -j"$(nproc)"
+          cp "$(find build/vocoder-x64 -name 'libvocoder.so' | head -1)" out/native-linux-x64/
           sed -n '/private const string SampleCodeplug = @"/,/^";/p' src/sidetone-cli/SelfTest.cs | sed '1d;$d' | sed 's/""/"/g' > "$RUNNER_TEMP/codeplug.yml"
           mkdir -p "$RUNNER_TEMP/classes" "$RUNNER_TEMP/state"
           javac -d "$RUNNER_TEMP/classes" tools/atak-native-check/com/sidetone/atak/SidetoneNative.java

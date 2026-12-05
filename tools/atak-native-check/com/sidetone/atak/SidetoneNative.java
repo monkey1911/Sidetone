@@ -11,6 +11,9 @@ public final class SidetoneNative {
     public static native String start(String codeplugPath, String stateDir);
     public static native String status();
     public static native void stop();
+    public static native void ptt(boolean down);
+    public static native void focus(int index);
+    public static native void toggleListen(int index);
 
     public static void main(String[] args) throws Exception {
         System.load(args[0]);
@@ -21,6 +24,13 @@ public final class SidetoneNative {
         Thread.sleep(3000);
         String st = status();
         System.out.println(st);
+        // channel calls on the console thread: listening on channel 1 (loads libvocoder), PTT refused (not connected), focus moved
+        toggleListen(0);
+        ptt(true);
+        ptt(false);
+        focus(1);
+        String moved = status();
+        System.out.println(moved);
         stop();
         String after = status();
         System.out.println("after stop: " + after);
@@ -29,7 +39,10 @@ public final class SidetoneNative {
         stop();
 
         boolean ok = !v.startsWith("error") && started.isEmpty() && st.contains("Sidetone " + v)
-                && st.contains("connecting to") && after.equals("stopped") && !bad.isEmpty();
+                && st.contains("connecting to") && st.contains("> 1 [off]")
+                && moved.contains("  1 [listening]") && moved.contains("> 2 ") && moved.contains("not connected to the FNE yet")
+                && !moved.contains("DllNotFound")
+                && after.equals("stopped") && !bad.isEmpty();
         System.out.println(ok ? "ATAK NATIVE CHECK PASSED" : "ATAK NATIVE CHECK FAILED");
         System.exit(ok ? 0 : 1);
     }

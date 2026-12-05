@@ -5,6 +5,7 @@
 ** the JNI function table itself. Nothing may throw out of an export (it would take ATAK down with it).
 */
 
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using dvmconsole;
@@ -22,6 +23,9 @@ namespace Sidetone.Native
         private static Thread loop;
         private static volatile bool running;
         private static int systemCount;
+        // calls into the console run on its own thread (it isn't thread-safe): queued here, run between Ticks
+        private static readonly ConcurrentQueue<Action> calls = new ConcurrentQueue<Action>();
+        private static AutoResetEvent wake;
 
         /// <summary>String version()</summary>
         [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_version")]
@@ -39,9 +43,47 @@ namespace Sidetone.Native
         [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_status")]
         public static IntPtr Status(IntPtr env, IntPtr cls) => ToJava(env, Guard(StatusText));
 
+        /// <summary>void ptt(boolean down): hold-to-talk on the focused channel.</summary>
+        [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_ptt")]
+        public static void Ptt(IntPtr env, IntPtr cls, byte down) => Guard(() => OnConsole(c => { c.HoldToTalk(down != 0); return null; }));
+
+        /// <summary>void focus(int index): the channel PTT transmits on.</summary>
+        [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_focus")]
+        public static void Focus(IntPtr env, IntPtr cls, int index) => Guard(() => OnConsole(c => { c.SetFocus(index); return null; }));
+
+        /// <summary>void toggleListen(int index): starts or stops listening to a channel.</summary>
+        [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_toggleListen")]
+        public static void ToggleListen(IntPtr env, IntPtr cls, int index) => Guard(() => OnConsole(c =>
+        {
+            if (index >= 0 && index < c.Channels.Count)
+                c.ToggleSelect(c.Channels[index]);
+            return null;
+        }));
+
         /// <summary>void stop()</summary>
         [UnmanagedCallersOnly(EntryPoint = "Java_com_sidetone_atak_SidetoneNative_stop")]
         public static void Stop(IntPtr env, IntPtr cls) => Guard(() => { StopConsole(); return null; });
+
+        static NativeExports()
+        {
+            // .NET looks for libvocoder next to the host program (ATAK's is /system/bin/app_process64): load it from beside libsidetone
+            NativeLibrary.SetDllImportResolver(typeof(MBEEncoder).Assembly, (name, assembly, path) =>
+                name == "libvocoder" && OwnFolder() is string dir && NativeLibrary.TryLoad(Path.Combine(dir, "libvocoder.so"), out IntPtr h) ? h : IntPtr.Zero);
+        }
+
+        /// <summary>The folder libsidetone.so was loaded from, or null.</summary>
+        private static string OwnFolder()
+        {
+            delegate* unmanaged<IntPtr, IntPtr, IntPtr> self = &Version;
+            return dladdr((IntPtr)self, out DlInfo info) != 0 && info.FileName != IntPtr.Zero
+                ? Path.GetDirectoryName(Marshal.PtrToStringUTF8(info.FileName)) : null;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DlInfo { public IntPtr FileName, FileBase, SymbolName, SymbolAddress; }
+
+        [DllImport("libc")]
+        private static extern int dladdr(IntPtr address, out DlInfo info);
 
         internal static string StartConsole(string codeplugPath, string stateDir)
         {
@@ -62,15 +104,14 @@ namespace Sidetone.Native
                 }
                 Environment.SetEnvironmentVariable("HOME", stateDir);
 
-                // shortcut: no audio yet; the plugin will hand AudioTrack/AudioRecord in through an IAudioBackend once connecting works
-                AudioBackend.Current = new NoAudioBackend("the ATAK plugin has no audio yet");
+                AudioBackend.Current = AAudioBackend.Available ? new AAudioBackend() : new NoAudioBackend("no AAudio here (it needs Android 8 or newer)");
                 Codeplug cp = CodeplugLoader.Load(codeplugPath);
                 DispatchConsole c = new DispatchConsole(cp, cp.Systems, TimeSpan.FromSeconds(120), logFile: null)
                 {
                     LogFolder = Path.Combine(stateDir, "logs")
                 };
 
-                AutoResetEvent wake = new AutoResetEvent(false);
+                wake = new AutoResetEvent(false);
                 c.WorkQueued += () => wake.Set();
                 ManualResetEventSlim ready = new ManualResetEventSlim();
                 string startError = null;
@@ -84,6 +125,8 @@ namespace Sidetone.Native
                     while (running)
                     {
                         wake.WaitOne(100);
+                        while (calls.TryDequeue(out Action call))
+                            call();
                         try { c.Tick(); }
                         catch (Exception ex) { c.AddLog($"error: {ex.Message}"); }
                     }
@@ -106,8 +149,11 @@ namespace Sidetone.Native
             DispatchConsole c = console;
             if (c == null)
                 return "stopped";
-            return $"Sidetone {DispatchConsole.Version}: {c.ConnectedCount} of {systemCount} systems connected\n"
-                 + string.Join("\n", c.SnapshotLog(40));
+            string channels = OnConsole(c =>
+                string.Join("\n", c.Channels.Select((ch, i) =>
+                    $"{(i == c.FocusIndex ? ">" : " ")}{i + 1,2} {(ch.Selected ? "[listening]" : "[off]      ")} {ch.Cfg.Name} ({ch.TgText}): {c.GetStatus(ch).Text}")));
+            return $"Sidetone {DispatchConsole.Version} ({AudioBackend.Current.Name}): {c.ConnectedCount} of {systemCount} systems connected\n"
+                 + channels + "\n\n" + string.Join("\n", c.SnapshotLog(40));
         }
 
         internal static void StopConsole()
@@ -119,6 +165,26 @@ namespace Sidetone.Native
                 loop = null;
                 console = null;
             }
+        }
+
+        /// <summary>Runs a call on the console thread and waits for its answer.</summary>
+        private static string OnConsole(Func<DispatchConsole, string> call)
+        {
+            DispatchConsole c = console;
+            if (c == null)
+                return "stopped";
+            TaskCompletionSource<string> done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            calls.Enqueue(() =>
+            {
+                try { done.SetResult(call(c)); }
+                catch (Exception ex)
+                {
+                    c.AddLog($"error: {ex.GetType().Name}: {ex.Message}");     // the void exports drop the answer: keep it visible
+                    done.SetResult($"error: {ex.GetType().Name}: {ex.Message}");
+                }
+            });
+            wake?.Set();
+            return done.Task.Wait(TimeSpan.FromSeconds(5)) ? done.Task.Result : "the console didn't answer within 5 seconds";
         }
 
         private static string Guard(Func<string> action)
