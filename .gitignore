@@ -13,3 +13,9 @@ ci-shots/
 # debug logs people send (Save debug logs…)
 sidetone-logs-*/
 sidetone-logs-*.zip
+# the ATAK plugin: tak.gov's SDKs never go in the repository; native libraries come from CI (atak/fetch-native.sh)
+atak/sdk
+atak/local.properties
+atak/.gradle/
+atak/.kotlin/
+atak/src/main/jniLibs/

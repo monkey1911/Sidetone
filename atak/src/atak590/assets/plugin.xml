@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ATAK 5.x entry point: gov.tak.api.plugin.IPlugin (the transapps API is gone in 5.9). -->
+<plugin>
+    <extension type="gov.tak.api.plugin.IPlugin" impl="com.sidetone.atak.SidetonePlugin" singleton="true" />
+</plugin>

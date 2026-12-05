@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ATAK 4.x entry point: the transapps Lifecycle/Tool API (removed in 5.x, see src/atak590). -->
+<plugin>
+    <extension type="transapps.maps.plugin.lifecycle.Lifecycle" impl="com.sidetone.atak.PluginLifecycle" singleton="true" />
+    <extension type="transapps.maps.plugin.tool.Tool" impl="com.sidetone.atak.PluginTool" singleton="true" />
+</plugin>
