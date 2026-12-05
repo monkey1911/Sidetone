@@ -12,7 +12,9 @@ What works, tested on a Zebra TC57x (Android 13) with the developer ATAK 5.9:
 Not yet:
 - choosing the audio device (Android's default speaker and microphone are used);
 - the ATAK 4.5.1 build on a device (it builds, untested);
-- TAK.gov signing: the source zips for the Third Party Pipeline are ready (below), not yet submitted.
+- the ATAK 4.5.1 build through TAK.gov's Third Party Pipeline (resubmitted after a fix, result pending).
+
+The 5.9 build signed by TAK.gov's Third Party Pipeline works on a production ATAK 5.9.0.3 (Galaxy S23 Ultra): connecting, the external vocoder, and calls both ways.
 
 ## Building
 
