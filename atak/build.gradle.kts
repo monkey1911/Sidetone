@@ -53,4 +53,5 @@ kotlin {
 
 dependencies {
     atakVersions.forEach { (flavor, version) -> add("${flavor}CompileOnly", files("$sdkDir/$version/main.jar")) }
+    testImplementation("junit:junit:4.13.2")
 }

@@ -10,16 +10,20 @@ import com.atakmap.android.maps.MapView
 
 class SidetoneMapComponent : DropDownMapComponent() {
     private var pttKey: PttKeyListener? = null
+    private var mapPtt: MapPttButton? = null
 
     override fun onCreate(context: Context, intent: Intent, view: MapView) {
         super.onCreate(context, intent, view)
-        registerDropDownReceiver(ConsoleDropDown(view, context), DocumentedIntentFilter(ConsoleDropDown.SHOW))
-        pttKey = PttKeyListener(PreferenceManager.getDefaultSharedPreferences(view.context)).also { view.addOnKeyListener(it) }
+        val prefs = PreferenceManager.getDefaultSharedPreferences(view.context)
+        val button = MapPttButton(view, prefs).also { mapPtt = it }
+        registerDropDownReceiver(ConsoleDropDown(view, context, button), DocumentedIntentFilter(ConsoleDropDown.SHOW))
+        pttKey = PttKeyListener(prefs).also { view.addOnKeyListener(it) }
     }
 
     override fun onDestroyImpl(context: Context, view: MapView) {
         pttKey?.let { view.removeOnKeyListener(it) }
         PttKeyListener.learning = null
+        mapPtt?.dispose()
         if (SidetoneNative.isLoaded) {
             SidetoneNative.running = false
             SidetoneNative.calls.execute { SidetoneNative.stop() }

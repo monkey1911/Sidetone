@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The Sidetone pane: a status line with a menu (codeplug, start/stop, PTT key, log), one card per channel
  * (tap to focus, ON/OFF to listen), and a PTT bar for the focused channel that stays on screen.
  */
-class ConsoleDropDown(private val mapView: MapView, private val pluginContext: Context) : DropDownReceiver(mapView) {
+class ConsoleDropDown(private val mapView: MapView, private val pluginContext: Context, private val mapPtt: MapPttButton) : DropDownReceiver(mapView) {
     companion object {
         const val SHOW = "com.sidetone.atak.SHOW"
         private const val PREF_CODEPLUG = "sidetone_codeplug"
@@ -50,9 +50,6 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
         private const val ON = 0xFF2E7D32.toInt()
     }
 
-    /** One channel, from a state() line. */
-    private data class Chan(val name: String, val tg: String, val listening: Boolean, val activity: String, val text: String, val muted: Boolean)
-
     private val prefs = PreferenceManager.getDefaultSharedPreferences(mapView.context)
     // ATAK's own storage, not the plugin's: the plugin's data folder isn't writable from ATAK's process
     private val stateDir = File(mapView.context.filesDir, "sidetone")
@@ -62,7 +59,7 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
     private fun dp(n: Int) = (n * density).toInt()
 
     @Volatile private var focused = 0
-    private var channels: List<Chan> = emptyList()
+    private var channels: List<ConsoleState.Channel> = emptyList()
     private var running = false
     private var showLog = false
     private var menuOpen = false
@@ -91,11 +88,14 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
         PttKeyListener.learning = { _, name -> handler.post { it.text = "PTT key: $name" } }
     }
     private val logButton = button("Show log") { showLog = !showLog; layoutSections(); refresh() }
+    private val mapPttButton = button("") { mapPtt.enabled = !mapPtt.enabled; layoutSections() }
+    private val moveButton = button("") { mapPtt.moving = !mapPtt.moving; layoutSections() }
     private val menu = LinearLayout(pluginContext).apply {
         orientation = LinearLayout.VERTICAL
         addView(text(12f, DIM).apply { text = "Codeplug" })
         addView(codeplug, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(row(startStop, learnButton, logButton))
+        addView(row(mapPttButton, moveButton))
     }
 
     // body: the cards, or the log
@@ -160,7 +160,7 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
         native.execute {
             val result = SidetoneNative.start(path, stateDir.path)
             SidetoneNative.running = result.isEmpty() || result == "already running"
-            if (SidetoneNative.running) handler.post { menuOpen = false }
+            if (SidetoneNative.running) handler.post { menuOpen = false; mapPtt.refresh() }
             else handler.post { headline.text = result }
             refreshNow()
         }
@@ -168,6 +168,7 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
 
     private fun stop() {
         SidetoneNative.running = false
+        mapPtt.refresh()        // hides it, unkeying first
         onNative { SidetoneNative.stop() }
     }
 
@@ -195,24 +196,17 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
         handler.post { show(state, logText) }
     }
 
-    private fun show(state: String, logText: String?) {
-        val lines = state.split('\n')
-        val head = lines.first().split('\t')
+    private fun show(text: String, logText: String?) {
+        val state = ConsoleState.parse(text)
         val wasRunning = running
-        running = head[0] == "console"
+        running = state.running
         if (running) {
-            val connected = head[1].toInt()
-            val systems = head[2].toInt()
-            focused = head[3].toInt()
-            val vocoder = if (head.getOrNull(5) == "external vocoder") " · ext. vocoder" else ""
-            // the audio backend (head[4]) is always AAudio here; the log has it
-            headline.text = (if (connected == systems) "Connected" else "Connecting…") + " $connected/$systems$vocoder"
-            channels = lines.drop(1).map { it.split('\t') }.filter { it.size >= 6 }
-                .map { Chan(it[0], it[1], it[2] == "1", it[3], it[4], it[5] == "1") }
-        } else {
-            headline.text = if (state == "stopped") "Stopped" else state
-            channels = emptyList()
-        }
+            focused = state.focused
+            val vocoder = if (state.externalVocoder) " · ext. vocoder" else ""
+            headline.text = (if (state.connected == state.systems) "Connected" else "Connecting…") + " ${state.connected}/${state.systems}$vocoder"
+        } else
+            headline.text = if (state.message == "stopped") "Stopped" else state.message
+        channels = state.channels
         if (running != wasRunning) layoutSections()
         showCards()
         showPtt()
@@ -226,6 +220,10 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
         logScroll.visibility = if (showLog) View.VISIBLE else View.GONE
         startStop.text = if (running) "Stop" else "Start"
         logButton.text = if (showLog) "Channels" else "Show log"
+        mapPttButton.text = if (mapPtt.enabled) "Map PTT: on" else "Map PTT: off"
+        moveButton.text = if (mapPtt.moving) "Done moving" else "Move map PTT"
+        moveButton.isEnabled = mapPtt.enabled
+        moveButton.alpha = if (mapPtt.enabled) 1f else 0.5f
         learnButton.text = learnButton.text.takeIf { it.startsWith("Press") } ?: keyLabel()
     }
 
@@ -250,7 +248,7 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) }
     }
 
-    private fun fillCard(card: LinearLayout, c: Chan, isFocused: Boolean) {
+    private fun fillCard(card: LinearLayout, c: ConsoleState.Channel, isFocused: Boolean) {
         val texts = card.getChildAt(0) as LinearLayout
         val name = texts.getChildAt(0) as TextView
         val detail = texts.getChildAt(1) as TextView
@@ -272,7 +270,7 @@ class ConsoleDropDown(private val mapView: MapView, private val pluginContext: C
 
     private fun showPtt() {
         val target = channels.getOrNull(focused)
-        val transmitting = target?.activity == "Transmitting"
+        val transmitting = target?.transmitting == true
         ptt.text = when {
             !running -> "PTT  ·  not started"
             transmitting || pttHeld -> "TRANSMITTING  ·  ${target?.name ?: ""}"

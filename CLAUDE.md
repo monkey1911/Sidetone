@@ -316,7 +316,9 @@ src/sidetone/               graphical front end (Avalonia 12.1.6), namespace Sid
 src/sidetone-android/       Sidetone for Android (net10.0-android, API 30+, targets 36, org.sidetone.app): compiles
                             src/sidetone's sources (all but Program.cs) and adds the activity, audio, service, TTS, keystore
 atak/                       the Sidetone ATAK plugin (experimental, 2026-12; Kotlin, Gradle, flavors atak590 and atak451):
-                            SidetoneNative.kt must match NativeExports.cs (names, state() fields). Built locally only:
+                            SidetoneNative.kt and ConsoleState.kt must match NativeExports.cs (names, state() fields;
+                            ConsoleStateTest checks the parser, ./gradlew testAtak590DebugUnitTest). MapPttButton.kt is
+                            the floating PTT over the map (an ATAK MarkerIconWidget; icons are PNG files, file://). Built locally only:
                             it compiles against tak.gov's SDK main.jar, which may never be committed (atak/sdk is
                             ignored); fetch-native.sh puts CI's atak-native libraries into jniLibs (ignored too).
                             atak/README.md has building, installing (close ATAK before an update) and use

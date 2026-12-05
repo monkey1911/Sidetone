@@ -6,6 +6,7 @@ What works, tested on a Zebra TC57x (Android 13) with the developer ATAK 5.9:
 - connecting to the FNE;
 - listening and transmitting, with the built-in vocoder or an external `libambe.so`;
 - the hardware PTT key, while ATAK is on screen;
+- a floating PTT button over the map;
 - channel cards, with listening and focus remembered across restarts.
 
 Not yet:
@@ -34,6 +35,10 @@ atak/fetch-native.sh
 Then build, from `atak/`:
 ```bash
 ./gradlew assembleAtak590Debug assembleAtak451Debug
+```
+The unit tests (no device needed):
+```bash
+./gradlew testAtak590DebugUnitTest
 ```
 The APKs are in `build/outputs/apk/atak590/debug/` and `build/outputs/apk/atak451/debug/`.
 
@@ -85,7 +90,8 @@ The APKs are in `build/outputs/apk/atak590/debug/` and `build/outputs/apk/atak45
    - **ON/OFF** turns listening on or off;
    - receiving turns the card green, transmitting turns it red.
 5. **PTT** at the bottom is hold-to-talk on the focused channel. **Learn PTT key** (in the ⋮ menu) teaches it the device's side key. The key works only while ATAK is on screen.
-6. The console's settings, logs and the copy of `libambe.so` are kept in ATAK's private storage (`files/sidetone`).
+6. While the console runs, a round **PTT** button floats over the map (lower left at first), with the focused channel under it. Hold it to talk; it turns red while transmitting. In the ⋮ menu, **Map PTT: on/off** shows or hides it, and **Move map PTT** lets you drag it somewhere else (tap **Done moving** after). It remembers where you put it.
+7. The console's settings, logs and the copy of `libambe.so` are kept in ATAK's private storage (`files/sidetone`).
 
 | What you see | What it means |
 |---|---|
