@@ -124,7 +124,8 @@ namespace Sidetone.Native
 
                 AudioBackend.Current = AAudioBackend.Available ? new AAudioBackend() : new NoAudioBackend("no AAudio here (it needs Android 8 or newer)");
                 Codeplug cp = CodeplugLoader.Load(codeplugPath);
-                DispatchConsole c = new DispatchConsole(cp, cp.Systems, TimeSpan.FromSeconds(120), logFile: null)
+                // the settings file (listening channels, focus, volumes) under XDG_CONFIG_HOME, as the desktop app keeps it
+                DispatchConsole c = new DispatchConsole(cp, cp.Systems, TimeSpan.FromSeconds(120), logFile: null, settingsPath: AppSettings.DefaultPath)
                 {
                     LogFolder = Path.Combine(stateDir, "logs")
                 };

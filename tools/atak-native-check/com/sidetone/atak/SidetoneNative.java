@@ -38,6 +38,12 @@ public final class SidetoneNative {
         stop();
         String after = status();
         System.out.println("after stop: " + after);
+        // the settings were saved: listening and focus come back after a restart
+        String again = start(args[1], args[2]);
+        Thread.sleep(500);
+        String restored = state();
+        System.out.println("restarted: " + (again.isEmpty() ? "ok" : again) + "\n" + restored.replace('\t', '|'));
+        stop();
         String bad = start(args[2] + "/no-such-codeplug.yml", args[2]);
         System.out.println("missing codeplug: " + bad);
         stop();
@@ -48,7 +54,8 @@ public final class SidetoneNative {
                 && !moved.contains("DllNotFound")
                 && lines.length == 3 && lines[0].startsWith("console\t0\t1\t1\t")
                 && lines[1].startsWith("Calling\ttg 504\t1\t") && lines[2].startsWith("Secure\ttg 500\t0\t")
-                && after.equals("stopped") && !bad.isEmpty();
+                && after.equals("stopped") && !bad.isEmpty()
+                && again.isEmpty() && restored.contains("\nCalling\ttg 504\t1\t") && restored.startsWith("console\t0\t1\t1\t");
         System.out.println(ok ? "ATAK NATIVE CHECK PASSED" : "ATAK NATIVE CHECK FAILED");
         System.exit(ok ? 0 : 1);
     }

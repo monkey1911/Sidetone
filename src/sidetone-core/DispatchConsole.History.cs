@@ -13,6 +13,7 @@
 */
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Chan = Sidetone.Core.ConsoleChannel;
 
 namespace Sidetone.Core
@@ -103,7 +104,9 @@ namespace Sidetone.Core
             public string Frames { get; set; }
         }
 
-        private static readonly JsonSerializerOptions HistoryJson = new JsonSerializerOptions { WriteIndented = false };
+        /// <summary>The history file's JSON, generated at build time (reflection-based JSON doesn't work in the NativeAOT build).</summary>
+        [JsonSerializable(typeof(SavedHistory))]
+        private partial class HistoryJson : JsonSerializerContext { }
 
         /// <summary>
         /// Writes the history file now (or in the background). Secure calls' voice is left out unless
@@ -157,7 +160,7 @@ namespace Sidetone.Core
                         {
                             if (!OperatingSystem.IsWindows())
                                 File.SetUnixFileMode(partial, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                            JsonSerializer.Serialize(f, snapshot, HistoryJson);
+                            JsonSerializer.Serialize(f, snapshot, HistoryJson.Default.SavedHistory);
                         }
                         File.Move(partial, path, overwrite: true);
                     }
@@ -195,7 +198,7 @@ namespace Sidetone.Core
             try
             {
                 using FileStream f = File.OpenRead(path);
-                saved = JsonSerializer.Deserialize<SavedHistory>(f, HistoryJson);
+                saved = JsonSerializer.Deserialize(f, HistoryJson.Default.SavedHistory);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException)
             {

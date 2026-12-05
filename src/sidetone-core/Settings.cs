@@ -174,11 +174,6 @@ namespace Sidetone.Core
         public bool? Offline { get; set; }
         public Dictionary<string, SystemSettings> Systems { get; set; } = new Dictionary<string, SystemSettings>(StringComparer.OrdinalIgnoreCase);
 
-        private static readonly JsonSerializerOptions Json = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-        };
 
         /// <summary>Settings folder name under the config folder.</summary>
         public const string FolderName = "sidetone";
@@ -246,7 +241,7 @@ namespace Sidetone.Core
             {
                 if (path == null || !File.Exists(path))
                     return new AppSettings();
-                AppSettings s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings();
+                AppSettings s = JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJson.Default.AppSettings) ?? new AppSettings();
                 s.Systems = new Dictionary<string, SystemSettings>(s.Systems ?? new(), StringComparer.OrdinalIgnoreCase);
                 return s;
             }
@@ -269,7 +264,7 @@ namespace Sidetone.Core
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             string tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, SettingsJson.Default.AppSettings));
             File.Move(tmp, path, overwrite: true);
         }
 
@@ -281,4 +276,12 @@ namespace Sidetone.Core
             return s;
         }
     } // public sealed class AppSettings
+
+    /// <summary>
+    /// The settings file's JSON, generated at build time (indented, nulls left out): reflection-based JSON doesn't
+    /// work in the NativeAOT build (libsidetone, the ATAK plugin's core).
+    /// </summary>
+    [JsonSourceGenerationOptions(WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonSerializable(typeof(AppSettings))]
+    internal partial class SettingsJson : JsonSerializerContext { }
 }
