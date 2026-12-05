@@ -87,7 +87,14 @@ dependencies {
 KOTLIN_451 = "1.9.25"
 
 
+# Gradle for the 4.5.1 zip: the TPP runs Gradle on JDK 17, which the template's Gradle 6.9.1 can't run on ("Unsupported
+# class file major version 61"). 7.3 is the first that runs on 17; AGP 4.2.2 and takdev 2.x still work with it.
+GRADLE_451 = "7.3.3"
+
+
 def patch_451(app: str, root: str, proguard: str):
+    # Gradle 7 refuses http:// repositories; the template's placeholder takrepo URL (overridden on the TPP) was one
+    app = replace(app, "getProperty(urlKey, 'http://localhost/')", "getProperty(urlKey, 'https://localhost/')", "takrepo default")
     app = replace(app, 'ext.PLUGIN_VERSION = "1.0"', f'ext.PLUGIN_VERSION = "{plugin_version()}"', "PLUGIN_VERSION")
     app = replace(app, "        classpath 'com.android.tools.build:gradle:4.2.2'\n",
                   "        classpath 'com.android.tools.build:gradle:4.2.2'\n"
@@ -130,7 +137,11 @@ def getValueFromPropertiesFile = { propFile, key ->
 VERSIONS = {
     "5.9.0": dict(template="samples/plugintemplate", flavor="atak590", patch=patch_590),
     # AGP 4.2 takes the package from the manifest, not a namespace
-    "4.5.1": dict(template="plugin-examples/plugintemplate", flavor="atak451", patch=patch_451, manifest_package=True),
+    "4.5.1": dict(template="plugin-examples/plugintemplate", flavor="atak451", patch=patch_451, manifest_package=True,
+                  gradle=GRADLE_451,
+                  # AGP 4.2 reaches into JDK internals that JDK 17 closes off ("does not opens java.io")
+                  gradle_properties="org.gradle.jvmargs=-Xmx4096m " + " ".join(
+                      f"--add-opens=java.base/{pkg}=ALL-UNNAMED" for pkg in ["java.io", "java.lang", "java.util", "java.lang.reflect"]) + "\n"),
 }
 
 
@@ -149,6 +160,13 @@ def make(version: str, sdk: Path, out: Path) -> Path:
     # the template's Gradle setup, without its sample code, docs and test
     shutil.copytree(template, dst, ignore=shutil.ignore_patterns("src", "docs", "README.md", "build", ".gradle", "local.properties"))
     (dst / "template.local.properties").unlink(missing_ok=True)
+
+    if v.get("gradle"):
+        wrapper = dst / "gradle/wrapper/gradle-wrapper.properties"
+        wrapper.write_text(sub(wrapper.read_text(), r"gradle-[0-9.]+-all\.zip", f"gradle-{v['gradle']}-all.zip", "wrapper"))
+    if v.get("gradle_properties"):
+        props = dst / "gradle.properties"
+        props.write_text(props.read_text().rstrip("\n") + "\n" + v["gradle_properties"])
 
     app_gradle, root_gradle, proguard = dst / "app/build.gradle", dst / "build.gradle", dst / "app/proguard-gradle.txt"
     a, r, p = v["patch"](app_gradle.read_text(), root_gradle.read_text(), proguard.read_text())
