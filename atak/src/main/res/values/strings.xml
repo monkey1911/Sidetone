@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sidetone</string>
-    <string name="app_desc">Sidetone dispatch console inside ATAK (feasibility test: connects to the FNE, no audio yet).</string>
+    <string name="app_desc">Sidetone dispatch console for DVM FNE talkgroups: listen, talk, channel cards and a map PTT button.</string>
 </resources>

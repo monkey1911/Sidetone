@@ -12,7 +12,7 @@ What works, tested on a Zebra TC57x (Android 13) with the developer ATAK 5.9:
 Not yet:
 - choosing the audio device (Android's default speaker and microphone are used);
 - the ATAK 4.5.1 build on a device (it builds, untested);
-- TAK.gov signing, which needs the Third Party Pipeline.
+- TAK.gov signing: the source zips for the Third Party Pipeline are ready (below), not yet submitted.
 
 ## Building
 
@@ -41,6 +41,21 @@ The unit tests (no device needed):
 ./gradlew testAtak590DebugUnitTest
 ```
 The APKs are in `build/outputs/apk/atak590/debug/` and `build/outputs/apk/atak451/debug/`.
+
+## Source zips for TAK.gov's Third Party Pipeline
+
+The Third Party Pipeline (TPP) builds and signs plugins from a source zip: one root folder, TAK's plugin template layout, `assembleCivRelease`, and the SDK through TAK's `atak-gradle-takdev` Gradle plugin. `tpp/make-zips.py` makes one zip per ATAK version from TAK's own template (taken from that version's SDK) and the sources here. The native libraries go in prebuilt: the TPP has no .NET SDK to build `libsidetone.so`.
+
+1. Fetch the native libraries for the commit you're submitting: `atak/fetch-native.sh`.
+2. Unzip the SDKs somewhere: tak.gov's `ATAK-CIV-5.9.0.x-SDK.zip`, and `atak-civ-sdk-4.5.1.13.zip` from the [ATAK-CIV GitHub release](https://github.com/deptofdefense/AndroidTacticalAssaultKit-CIV/releases/tag/4.5.1.13).
+3. Make the zips (written to `atak/build/tpp/`):
+   ```bash
+   python3 -I atak/tpp/make-zips.py --sdk 5.9.0=<path>/ATAK-CIV-5.9.0.4-SDK --sdk 4.5.1=<path>/atak-civ
+   ```
+4. Check that each builds the way the TPP will. Unzip it inside its SDK (5.9: `samples/`, 4.5.1: `plugin-examples/`), where takdev finds the SDK without TAK's servers. Add a `local.properties` with `sdk.dir`; 4.5.1 also needs signing keys there (`takReleaseKeyFile`, `takReleaseKeyFilePassword`, `takReleaseKeyAlias`, `takReleaseKeyPassword`, and the same four for Debug). Then run `./gradlew assembleCivRelease` in the unzipped folder. 5.9 uses Gradle 8.14.3 (JDK 17 or newer). 4.5.1 uses Gradle 6.9.1, which needs JDK 11 (`JAVA_HOME=/usr/lib/jvm/java-11-openjdk`), plus Android platform 30 and build-tools 30.0.2.
+5. Upload the zips at tak.gov → Third Party Pipeline.
+
+What the script changes in TAK's templates, and why, is commented in it. It stops if a template no longer matches, rather than guessing.
 
 ## Installing on a test device (wireless adb)
 

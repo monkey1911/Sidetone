@@ -318,7 +318,9 @@ src/sidetone-android/       Sidetone for Android (net10.0-android, API 30+, targ
 atak/                       the Sidetone ATAK plugin (experimental, 2026-12; Kotlin, Gradle, flavors atak590 and atak451):
                             SidetoneNative.kt and ConsoleState.kt must match NativeExports.cs (names, state() fields;
                             ConsoleStateTest checks the parser, ./gradlew testAtak590DebugUnitTest). MapPttButton.kt is
-                            the floating PTT over the map (an ATAK MarkerIconWidget; icons are PNG files, file://). Built locally only:
+                            the floating PTT over the map (an ATAK MarkerIconWidget; icons are PNG files, file://).
+                            tpp/make-zips.py makes TAK.gov Third Party Pipeline source zips (TAK's plugintemplate from each
+                            SDK plus these sources, prebuilt jniLibs; atak/README.md has the steps). Built locally only:
                             it compiles against tak.gov's SDK main.jar, which may never be committed (atak/sdk is
                             ignored); fetch-native.sh puts CI's atak-native libraries into jniLibs (ignored too).
                             atak/README.md has building, installing (close ATAK before an update) and use
