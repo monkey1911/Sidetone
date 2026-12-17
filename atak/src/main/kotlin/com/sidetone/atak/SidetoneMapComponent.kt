@@ -16,12 +16,14 @@ class SidetoneMapComponent : DropDownMapComponent() {
         super.onCreate(context, intent, view)
         val prefs = PreferenceManager.getDefaultSharedPreferences(view.context)
         val button = MapPttButton(view, prefs).also { mapPtt = it }
-        registerDropDownReceiver(ConsoleDropDown(view, context, button), DocumentedIntentFilter(ConsoleDropDown.SHOW))
-        pttKey = PttKeyListener(prefs).also { view.addOnKeyListener(it) }
+        val receiver = ConsoleDropDown(view, context, button)
+        val filter = DocumentedIntentFilter(ConsoleDropDown.SHOW)
+        typedOr({ registerDropDownReceiver(receiver, filter) }) { registerReceiverByName(receiver, filter) }
+        pttKey = PttKeyListener(prefs).also { view.keyListener(it, add = true) }
     }
 
     override fun onDestroyImpl(context: Context, view: MapView) {
-        pttKey?.let { view.removeOnKeyListener(it) }
+        pttKey?.let { view.keyListener(it, add = false) }
         PttKeyListener.learning = null
         mapPtt?.dispose()
         if (SidetoneNative.isLoaded) {

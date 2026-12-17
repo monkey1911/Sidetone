@@ -14,11 +14,7 @@ import android.text.TextUtils
 import android.util.Log
 import android.view.MotionEvent
 import com.atakmap.android.maps.MapView
-import com.atakmap.android.widgets.MapWidget
-import com.atakmap.android.widgets.MarkerIconWidget
-import com.atakmap.android.widgets.RootLayoutWidget
 import com.atakmap.coremap.maps.assets.Icon
-import com.atakmap.map.opengl.GLRenderGlobals
 import java.io.File
 
 /**
@@ -26,8 +22,7 @@ import java.io.File
  * the focused channel, whose name is under it. It turns red while transmitting. "Move map PTT" in the menu lets it be
  * dragged instead (pressing it then never keys); its place is remembered.
  */
-class MapPttButton(private val mapView: MapView, private val prefs: SharedPreferences) :
-    MapWidget.OnPressListener, MapWidget.OnUnpressListener, MapWidget.OnMoveListener {
+class MapPttButton(private val mapView: MapView, private val prefs: SharedPreferences) : PttWidget.Events {
 
     companion object {
         const val PREF_SHOW = "sidetone_map_ptt"
@@ -45,8 +40,6 @@ class MapPttButton(private val mapView: MapView, private val prefs: SharedPrefer
     private val density = mapView.resources.displayMetrics.density
     private val widthPx = (110 * density).toInt()
     private val heightPx = (94 * density).toInt()
-    private val root = mapView.getComponentExtra("rootLayoutWidget") as RootLayoutWidget
-    private val widget = MarkerIconWidget().apply { setName("Sidetone PTT") }
     // the button's images, one file per look: ATAK's icons take file:// (not base64) and cache by address
     private val imageDir = File(mapView.context.cacheDir, "sidetone-ptt").apply { mkdirs() }
 
@@ -72,6 +65,8 @@ class MapPttButton(private val mapView: MapView, private val prefs: SharedPrefer
             poll.run()
         }
 
+    private val widget = PttWidget.create(mapView, this)
+
     private val poll = object : Runnable {
         override fun run() {
             handler.removeCallbacks(this)
@@ -93,12 +88,6 @@ class MapPttButton(private val mapView: MapView, private val prefs: SharedPrefer
         }
     }
 
-    init {
-        widget.addOnPressListener(this)
-        widget.addOnUnpressListener(this)
-        widget.addOnMoveListener(this)
-    }
-
     /** Shows the button now (when a console starts) and keeps it up to date. */
     fun refresh() = handler.post(poll)
 
@@ -108,22 +97,22 @@ class MapPttButton(private val mapView: MapView, private val prefs: SharedPrefer
         setShown(false)
     }
 
-    override fun onMapWidgetPress(w: MapWidget, e: MotionEvent) {
+    override fun onPress(e: MotionEvent) {
         if (moving || keyed || !SidetoneNative.running) return
         keyed = true
         redraw()
         SidetoneNative.calls.execute { SidetoneNative.ptt(true) }
     }
 
-    override fun onMapWidgetUnpress(w: MapWidget, e: MotionEvent) {
+    override fun onUnpress(e: MotionEvent) {
         if (moving) {
-            prefs.edit().putFloat(PREF_X, widget.pointX).putFloat(PREF_Y, widget.pointY).apply()
+            prefs.edit().putFloat(PREF_X, widget!!.x).putFloat(PREF_Y, widget.y).apply()
             return
         }
         release()
     }
 
-    override fun onMapWidgetMove(w: MapWidget, e: MotionEvent): Boolean {
+    override fun onMove(e: MotionEvent): Boolean {
         if (!moving) return true        // held for PTT: the finger wandering doesn't move the map either
         place(e.x - widthPx / 2f, e.y - heightPx / 2f)
         return true
@@ -138,17 +127,17 @@ class MapPttButton(private val mapView: MapView, private val prefs: SharedPrefer
     }
 
     private fun setShown(show: Boolean) {
-        if (show == added) return
+        if (show == added || widget == null) return
         if (show) {
             // first time: lower left, just above ATAK's scale bar (panes open on the right)
             val x = prefs.getFloat(PREF_X, 8 * density)
             val y = prefs.getFloat(PREF_Y, mapView.height - heightPx - 40 * density)
             place(x, y)
             redraw()
-            root.addWidget(widget)
-            Log.d(TAG, "shown at ${widget.pointX}, ${widget.pointY} on a ${mapView.width}x${mapView.height} map; icon scaling ${iconScale()}")
+            widget.show(true)
+            Log.d(TAG, "shown at ${widget.x}, ${widget.y} on a ${mapView.width}x${mapView.height} map; icon scaling ${iconScale()}")
         } else
-            root.removeWidget(widget)
+            widget.show(false)
         added = show
     }
 
@@ -156,7 +145,7 @@ class MapPttButton(private val mapView: MapView, private val prefs: SharedPrefer
     private fun place(x: Float, y: Float) {
         val maxX = (mapView.width - widthPx).coerceAtLeast(0).toFloat()
         val maxY = (mapView.height - heightPx).coerceAtLeast(0).toFloat()
-        widget.setPoint(x.coerceIn(0f, maxX), y.coerceIn(0f, maxY))
+        widget?.place(x.coerceIn(0f, maxX), y.coerceIn(0f, maxY))
     }
 
     private fun redraw() {
@@ -165,7 +154,7 @@ class MapPttButton(private val mapView: MapView, private val prefs: SharedPrefer
         val key = "$label|$color"
         if (key == drawn) return
         drawn = key
-        widget.setIcon(Icon.Builder()
+        widget?.setIcon(Icon.Builder()
             .setImageUri(0, "file://" + png(label, color, key).absolutePath)
             // ATAK scales icons by its relative scaling (positions it doesn't): undone, so the button is widthPx on screen
             .setSize((widthPx / iconScale()).toInt(), (heightPx / iconScale()).toInt())
@@ -173,7 +162,7 @@ class MapPttButton(private val mapView: MapView, private val prefs: SharedPrefer
             .build())
     }
 
-    private fun iconScale(): Float = GLRenderGlobals.getRelativeScaling().takeIf { it > 0f } ?: 1f
+    private fun iconScale(): Float = relativeScaling().takeIf { it > 0f } ?: 1f
 
     /** The button as a PNG file: a round PTT button with the channel's name under it. */
     private fun png(label: String, color: Int, key: String): File {

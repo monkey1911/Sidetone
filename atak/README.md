@@ -11,7 +11,8 @@ What works, tested on a Zebra TC57x (Android 13) with the developer ATAK 5.9:
 
 Not yet:
 - choosing the audio device (Android's default speaker and microphone are used);
-- the ATAK 4.5.1 build on a device: the TPP built and signed it (no Fortify issues), but it needs a production ATAK 4.5.1 to test.
+- the ATAK 4.5.1 build on a device: the TPP built and signed it (no Fortify issues), but it needs a production ATAK 4.5.1 to test;
+- Motorola's ATAK on APX radios (CIV 4.5.1-based, arm64): untested, and how plugins install there is unclear.
 
 The 5.9 build signed by TAK.gov's Third Party Pipeline works on a production ATAK 5.9.0.3 (Galaxy S23 Ultra): connecting, the external vocoder, and calls both ways.
 
@@ -57,6 +58,8 @@ The Third Party Pipeline (TPP) builds and signs plugins from a source zip: one r
 5. Upload the zips at tak.gov → Third Party Pipeline. It emails when builds start and finish; the result zip has `build.log`, the Fortify scan and, if it built, the signed APK.
 
 A TPP-built APK runs only on a production (release) ATAK: the TPP builds it against production ATAK's obfuscated class names, which the developer ATAK doesn't have (it fails with `NoClassDefFoundError: gov/tak/api/plugin/a`). Test it on a device with production ATAK, not the developer one.
+
+Some ATAK builds have no such renaming (Motorola's on APX radios), so the few ATAK calls that the TPP renames (the map widget, MapView's key listeners and component extras, registerDropDownReceiver, GLRenderGlobals) are in `AtakCompat.kt`: made typed first, and by their real names where those aren't there.
 
 What the script changes in TAK's templates, and why, is commented in it. It stops if a template no longer matches, rather than guessing.
 
