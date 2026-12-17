@@ -141,7 +141,7 @@ namespace Sidetone.Cli
                 for (int i = 0; i < 30; i++)
                 {
                     // at the sender's pace (CI's macOS runner sends a frame every 60 ms or so; older audio would be dropped)
-                    WaitFor(() => (d.Transmitter as AnalogTransmitter)?.Queued is null or <= 3, 2);
+                    WaitFor(() => (d.Transmitter as AnalogTransmitter)?.Queued is null or <= 1, 2);
                     fake.Input?.Raise(VoicedFrame(i));
                     Thread.Sleep(20);
                 }

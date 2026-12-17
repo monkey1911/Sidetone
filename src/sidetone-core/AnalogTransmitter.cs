@@ -167,7 +167,7 @@ namespace Sidetone.Core
             {
                 foreach (short[] frame in Mdc1200.Frames(burst))
                 {
-                    for (int wait = 0; Queued > 3 && wait < 100; wait++)
+                    for (int wait = 0; Queued > 1 && wait < 100; wait++)
                         Thread.Sleep(5);
                     Send(c, frame);
                 }

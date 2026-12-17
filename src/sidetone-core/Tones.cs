@@ -307,8 +307,8 @@ namespace Sidetone.Core
                     monitor?.Invoke((short[])pcm.Current.Clone());
 
                     i++;
-                    // analog's sender keeps its own 20 ms clock and drops audio queued 250 ms: never run ahead of it
-                    while (targets.Any(t => t.Tx is AnalogTransmitter a && a.IsTransmitting && a.Queued > 3) && !cancel.IsCancellationRequested)
+                    // analog's sender keeps its own 20 ms clock and drops audio queued 250 ms: never run ahead of it (a slow sender, 70 ms a frame on CI's macOS, makes three queued frames too many)
+                    while (targets.Any(t => t.Tx is AnalogTransmitter a && a.IsTransmitting && a.Queued > 1) && !cancel.IsCancellationRequested)
                         cancel.Token.WaitHandle.WaitOne(5);
                     if (realTime)
                     {
