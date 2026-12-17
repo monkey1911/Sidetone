@@ -18,7 +18,7 @@ namespace Sidetone.Core
         private readonly object sync = new object();
         private AnalogTxCall call;
         private AnalogTxCall lastEnded;
-        private volatile int framesSent;
+        private volatile int framesSent, framesOut;
 
         public VoiceCodec Codec => VoiceCodec.Analog;
         public uint SourceId { get; }
@@ -30,6 +30,8 @@ namespace Sidetone.Core
         public uint StreamId { get; private set; }
         public DateTime StartedAt { get; private set; }
         public int FramesSent => framesSent;
+        /// <summary>Frames handed over but not on the network yet (the call drops what waits over 250 ms).</summary>
+        public int Queued => framesSent - framesOut;
         /// <summary>Why the transmission stopped by itself (the network failed), or null.</summary>
         public string Failure { get; private set; }
 
@@ -79,8 +81,12 @@ namespace Sidetone.Core
                 }
 
                 uint stream = StreamId = P25Transmitter.NewStreamId();
-                call = new AnalogTxCall(SourceId, Talkgroup, stream, scrambler, (packet, sequence) => link.SendAnalog(packet, sequence, stream));
-                framesSent = 0;
+                call = new AnalogTxCall(SourceId, Talkgroup, stream, scrambler, (packet, sequence) =>
+                {
+                    link.SendAnalog(packet, sequence, stream);
+                    framesOut++;
+                });
+                framesSent = framesOut = 0;
                 pre = PreBurst == null ? null : new Queue<short[]>(Mdc1200.Frames(PreBurst));
                 Failure = null;
                 StartedAt = DateTime.UtcNow;

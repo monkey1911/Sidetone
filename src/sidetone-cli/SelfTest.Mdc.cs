@@ -132,7 +132,7 @@ namespace Sidetone.Cli
                 double beepLike = power > 0 ? (re * re + im * im) / (beep.Length / 2.0 * power) : 0;
                 Check(toneWhy == null && markerStarted && marker.Count > 50 && Math.Abs(peak - TonePlan.AirAmplitude) < 0.02 && beepLike > 0.95 &&
                       FneUtils.Bytes3ToUInt32(marker[0], 5) == 3100001 && FneUtils.Bytes3ToUInt32(marker[0], 8) == 31,
-                      $"analog tones: the marker goes out as a {TonePlan.MarkerHz:F0} Hz tone in the call's audio, at {peak:F2} of full scale ({beepLike:P0} of its power at that frequency; {marker.Count} packets; {toneWhy})");
+                      $"analog tones: the marker goes out as a {TonePlan.MarkerHz:F0} Hz tone in the call's audio, at {peak:F2} of full scale ({beepLike:P0} of its power at that frequency; {marker.Count} packets; {toneWhy}){(peak > 0.1 ? string.Empty : "; log: " + string.Join(" | ", d.SnapshotLog(8)))}");
 
                 // PTT ID at the start and the end of a transmission, from Settings
                 d.Settings.MdcId = "1234";
@@ -170,7 +170,7 @@ namespace Sidetone.Cli
                       reviveWhy == null && revive == new MdcPacket(MdcPacket.Inhibit, MdcPacket.UninhibitArg, 0x1234) &&
                       pageWhy == null && page != null && page.Unit == 0x0077 && page.ExtraUnit == 0x1234 && badUnit != null && badUnit.Contains("MDC1200") &&
                       d.SnapshotRecent(10).Any(r => r.Who == "1234" && r.Detail == "check (MDC1200)"),
-                      $"MDC1200 on analog: radio check, stun, revive and a call alert (from the console's ID) go out as bursts; a 5-digit ID is refused ({badUnit})");
+                      $"MDC1200 on analog: radio check, stun, revive and a call alert{(check == null || page == null ? " [" + string.Join(" | ", d.SnapshotLog(8)) + "]" : string.Empty)} (from the console's ID) go out as bursts; a 5-digit ID is refused ({badUnit})");
                 d.Settings.MdcId = null;
                 string noIdWhy = d.SendDigitalPage(77);
                 Check(noIdWhy != null && noIdWhy.Contains("MDC1200 ID"), $"MDC1200: a call alert needs the console's own ID ({noIdWhy})");
