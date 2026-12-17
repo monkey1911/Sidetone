@@ -138,9 +138,27 @@ namespace Sidetone.Core
                 call = null;
                 lastEnded = c;
             }
-            if (PostBurst != null)
-                foreach (short[] frame in Mdc1200.Frames(PostBurst))
-                    Send(c, frame);      // nine frames, all queued at once: within the call's 250 ms queue
+            if (PostBurst == null)
+            {
+                End(c);
+                return;
+            }
+            // the post PTT ID, fed at the sender's pace (it drops audio queued 250 ms), then the end
+            short[] burst = PostBurst;
+            _ = Task.Run(() =>
+            {
+                foreach (short[] frame in Mdc1200.Frames(burst))
+                {
+                    for (int wait = 0; Queued > 3 && wait < 100; wait++)
+                        Thread.Sleep(5);
+                    Send(c, frame);
+                }
+                End(c);
+            });
+        }
+
+        private static void End(AnalogTxCall c)
+        {
             // what's queued still goes out at its pace, then the terminator
             c.End();
             _ = c.Completion.ContinueWith(_ => c.Dispose(), TaskScheduler.Default);
