@@ -140,6 +140,8 @@ namespace Sidetone.Cli
                 string txWhy = d.StartTx(aClear);
                 for (int i = 0; i < 30; i++)
                 {
+                    // at the sender's pace (CI's macOS runner sends a frame every 60 ms or so; older audio would be dropped)
+                    WaitFor(() => (d.Transmitter as AnalogTransmitter)?.Queued is null or <= 3, 2);
                     fake.Input?.Raise(VoicedFrame(i));
                     Thread.Sleep(20);
                 }
@@ -150,7 +152,7 @@ namespace Sidetone.Cli
                 AnalogVoicePacketCodec.TryDecode(pttCall[0], out short[] firstFrame);
                 Check(txWhy == null && ids.Count == 2 && ids[0] == new MdcPacket(MdcPacket.PttId, MdcPacket.PttIdPre, 0x1234) &&
                       ids[1] == new MdcPacket(MdcPacket.PttId, MdcPacket.PttIdPost, 0x1234) && BestCorrelation(burst.Take(160).ToArray(), firstFrame, 0) > 0.95,
-                      $"MDC1200 PTT ID: sent at the start (in place of the microphone) and at the end of an analog transmission ({string.Join(", ", ids.Select(x => x.Describe()))}; {txWhy})");
+                      $"MDC1200 PTT ID: sent at the start (in place of the microphone) and at the end of an analog transmission ({string.Join(", ", ids.Select(x => $"{x.Describe()} arg {x.Arg:X2}"))}; {txWhy})");
 
                 // radio commands and a call alert on the focused analog channel
                 MdcPacket Sent(Func<string> send, out string why)
