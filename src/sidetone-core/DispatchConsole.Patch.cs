@@ -151,7 +151,7 @@ namespace Sidetone.Core
                 return;
             if (patch != 0 && !c.IsP25)
             {
-                AddLog(c.IsDmr ? $"{c.Cfg.Name}: DMR channels can't be patched yet" : $"{c.Cfg.Name}: {c.Cfg.Mode} channels can't be patched yet");
+                AddLog($"{c.Cfg.Name}: {c.ModeName} channels can't be patched yet");
                 return;
             }
             if (Transmitting && txChan != null && (txChan.Patch == was && was != 0 || txChan.Patch == patch && patch != 0))

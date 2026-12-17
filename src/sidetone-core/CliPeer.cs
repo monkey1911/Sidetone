@@ -3,7 +3,7 @@
 * Sidetone - an IP dispatch console for DVMProject FNE networks.
 *
 * Connects to an FNE master as a console peer (using fnecore) and forwards
-* P25 traffic to a P25VoiceReceiver, DMR traffic to a DmrVoiceReceiver. NXDN and analog traffic are ignored.
+* P25, DMR, NXDN and analog traffic to the console, which hands it to its channels' receivers.
 */
 
 using System.Net;
@@ -55,8 +55,14 @@ namespace Sidetone.Core
         /// <summary>A DMR packet from the network (group or private; the console picks what it listens to).</summary>
         public event Action<DMRDataReceivedEvent> DmrFrame;
 
-        /// <summary>The FNE rejected what this peer is sending (In-Call Control, reject traffic): DMR or P25, talkgroup, DMR slot (1 or 2; 0 = either). Network thread.</summary>
-        public event Action<bool, uint, byte> TrafficRejected;
+        /// <summary>An NXDN packet from the network.</summary>
+        public event Action<NXDNDataReceivedEvent> NxdnFrame;
+
+        /// <summary>An analog packet from the network.</summary>
+        public event Action<AnalogDataReceivedEvent> AnalogFrame;
+
+        /// <summary>The FNE rejected what this peer is sending (In-Call Control, reject traffic): the mode, talkgroup, DMR slot (1 or 2; 0 = either). Network thread.</summary>
+        public event Action<Codeplug.ChannelMode, uint, byte> TrafficRejected;
 
         /// <summary>
         /// Raised for every P25 control message (TSDU): LCO, header source and destination, and the decoded 12-byte
@@ -104,8 +110,10 @@ namespace Sidetone.Core
             // key requests identify the requesting radio; the console uses its configured RID
             uint.TryParse(system.Rid, out consoleRid);
 
-            fne.P25InCallControl += (s, e) => OnInCallControl(false, e.DstId, 0, e.Command);
-            fne.DMRInCallControl += (s, e) => OnInCallControl(true, e.DstId, e.Slot, e.Command);
+            fne.P25InCallControl += (s, e) => OnInCallControl(Codeplug.ChannelMode.P25, e.DstId, 0, e.Command);
+            fne.DMRInCallControl += (s, e) => OnInCallControl(Codeplug.ChannelMode.DMR, e.DstId, e.Slot, e.Command);
+            fne.NXDNInCallControl += (s, e) => OnInCallControl(Codeplug.ChannelMode.NXDN, e.DstId, 0, e.Command);
+            fne.AnalogInCallControl += (s, e) => OnInCallControl(Codeplug.ChannelMode.Analog, e.DstId, 0, e.Command);
 
             fne.Logger = (LogLevel level, string message) =>
             {
@@ -116,10 +124,10 @@ namespace Sidetone.Core
         }
 
         /// <summary>In-Call Control from the FNE: only "reject traffic" concerns a console (the rest is DMR radio power control).</summary>
-        internal void OnInCallControl(bool dmr, uint tg, byte slot, byte command)
+        internal void OnInCallControl(Codeplug.ChannelMode mode, uint tg, byte slot, byte command)
         {
             if (command == Constants.NET_ICC_REJECT_TRAFFIC)
-                TrafficRejected?.Invoke(dmr, tg, slot);
+                TrafficRejected?.Invoke(mode, tg, slot);
         }
 
         /// <summary>
@@ -479,7 +487,7 @@ namespace Sidetone.Core
         }
 
         /*
-        ** DMR and NXDN: ignored (P25 only so far)
+        ** DMR, NXDN and analog
         */
 
         /// <inheritdoc/>
@@ -504,7 +512,38 @@ namespace Sidetone.Core
         protected override bool NXDNDataValidate(uint peerId, uint srcId, uint dstId, CallType callType, NXDNMessageType messageType, FrameType frameType, uint streamId, byte[] message) => true;
 
         /// <inheritdoc/>
-        protected override void NXDNDataReceived(object sender, NXDNDataReceivedEvent e) { }
+        protected override void NXDNDataReceived(object sender, NXDNDataReceivedEvent e)
+        {
+            try
+            {
+                if (verbose)
+                    Status?.Invoke($"nxdn src {e.SrcId} tg {e.DstId} {e.MessageType} stream {e.StreamId} ({e.Data?.Length ?? 0} bytes)");
+                NxdnFrame?.Invoke(e);
+            }
+            catch (Exception ex)
+            {
+                Status?.Invoke($"error handling NXDN frame: {ex.Message}");
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override void AnalogDataReceived(object sender, AnalogDataReceivedEvent e)
+        {
+            try
+            {
+                if (verbose)
+                    Status?.Invoke($"analog src {e.SrcId} tg {e.DstId} {e.AudioFrameType} stream {e.StreamId} ({e.Data?.Length ?? 0} bytes)");
+                AnalogFrame?.Invoke(e);
+            }
+            catch (Exception ex)
+            {
+                Status?.Invoke($"error handling analog frame: {ex.Message}");
+            }
+        }
+
+        /// <summary>Sends one analog packet (fnecore has no helper for it; the Windows console sends it the same way).</summary>
+        internal void SendAnalog(byte[] packet, ushort sequence, uint streamId) =>
+            fne.SendMasterTraffic(FneBase.CreateOpcode(Constants.NET_FUNC_PROTOCOL, Constants.NET_PROTOCOL_SUBFUNC_ANALOG), packet, sequence, streamId);
     } // public sealed class CliPeer
 
     /// <summary>

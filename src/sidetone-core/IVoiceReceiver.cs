@@ -3,7 +3,8 @@
 * Sidetone - an IP dispatch console for DVMProject FNE networks.
 *
 * What the console uses of a listening channel's receiver, whichever mode it is: P25 (IMBE voice,
-* P25VoiceReceiver) or DMR (AMBE voice, DmrVoiceReceiver).
+* P25VoiceReceiver), DMR (AMBE voice, DmrVoiceReceiver), NXDN (AMBE voice, NxdnVoiceReceiver) or analog
+* (G.711 mu-law, AnalogVoiceReceiver).
 */
 
 namespace Sidetone.Core
@@ -13,8 +14,10 @@ namespace Sidetone.Core
     {
         /// <summary>P25: 88-bit IMBE, 11 bytes per 20 ms.</summary>
         Imbe,
-        /// <summary>DMR: AMBE+2, 9 bytes per 20 ms.</summary>
-        Ambe
+        /// <summary>DMR and NXDN: AMBE+2, 9 bytes per 20 ms.</summary>
+        Ambe,
+        /// <summary>Analog: G.711 mu-law, 160 bytes per 20 ms.</summary>
+        Analog
     }
 
     /// <summary>A listening channel's receiver: decodes its calls into audio and reports them.</summary>

@@ -311,7 +311,7 @@ namespace Sidetone.Gui
             name.Foreground = chan.IsVoice ? p.Text : p.Dim;
 
             string patch = console.PatchName(chan);
-            Set(tg, (chan.Tg != 0 ? $"TG {chan.Tg}" : $"TG {chan.Cfg.Tgid}") + (chan.IsDmr ? $" · TS{chan.Slot}" : string.Empty) + (console.MultiSystem ? $" · {chan.Link.Name}" : string.Empty) +
+            Set(tg, (chan.Tg != 0 ? $"TG {chan.Tg}" : $"TG {chan.Cfg.Tgid}") + (chan.IsDmr ? $" · TS{chan.Slot}" : chan.IsNxdn || chan.IsAnalog ? $" · {chan.ModeName}" : string.Empty) + (console.MultiSystem ? $" · {chan.Link.Name}" : string.Empty) +
                     (patch != null ? $"   {DispatchConsole.PatchMark(chan)} {patch}" : string.Empty));
             tg.Foreground = patch != null ? p.Accent : p.Text;
 
@@ -348,10 +348,11 @@ namespace Sidetone.Gui
                     else
                         secureTap.Paint(p.Tx, p.OnStrong);
                 }
-                Set(keyLine, !have ? $"key {chan.KeyId:X4} not loaded"
+                bool inversion = chan.Scrambler != 0;     // analog: no key, a code in the codeplug
+                Set(keyLine, inversion ? $"voice inversion, code {chan.Scrambler}" : !have ? $"key {chan.KeyId:X4} not loaded"
                            : console.KeyIsLocal(chan) ? $"key {chan.KeyId:X4} from key file" : $"key {chan.KeyId:X4} loaded");
-                keyLine.Foreground = have ? p.Rx : p.Warn;
-                keyTap.Root.IsVisible = !have;
+                keyLine.Foreground = have || inversion ? p.Rx : p.Warn;
+                keyTap.Root.IsVisible = !have && !inversion;
                 keyTap.Paint(Brushes.Transparent, p.Warn, p.Warn);
             }
             else if (chan.DmrSecure)

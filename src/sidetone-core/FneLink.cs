@@ -31,7 +31,11 @@ namespace Sidetone.Core
         internal uint RidForTest;
         /// <summary>Stands in for the FNE's DMR traffic in the self-test: each packet sent, with its call and sequence.</summary>
         internal Action<fnecore.DMR.DMRCallData, byte[], ushort> DmrSendForTest;
-        /// <summary>Builds DMR packets in the self-test (an unconnected peer; it only formats them).</summary>
+        /// <summary>Stands in for the FNE's NXDN traffic in the self-test: each packet sent, with its call and sequence.</summary>
+        internal Action<fnecore.NXDN.NXDNCallData, byte[], ushort> NxdnSendForTest;
+        /// <summary>Stands in for the FNE's analog traffic in the self-test: each packet sent, with its sequence and stream.</summary>
+        internal Action<byte[], ushort, uint> AnalogSendForTest;
+        /// <summary>Builds DMR and NXDN packets in the self-test (an unconnected peer; it only formats them).</summary>
         internal fnecore.FneSystemBase DmrFactoryForTest;
 
         public bool Connected => ConnectedForTest ?? Peer?.Connected == true;
@@ -47,9 +51,9 @@ namespace Sidetone.Core
         /// <summary>Where this system's traffic is sent: the peer, or the self-test's stand-in.</summary>
         internal IP25TrafficSink Sink => Peer != null ? Peer : SinkForTest;
         /// <summary>Traffic can be sent now.</summary>
-        internal bool CanSend => Peer != null ? Peer.Connected : SinkForTest != null || DmrSendForTest != null;
+        internal bool CanSend => Peer != null ? Peer.Connected : SinkForTest != null || DmrSendForTest != null || NxdnSendForTest != null || AnalogSendForTest != null;
 
-        /// <summary>Makes DMR packets (the peer, or the self-test's).</summary>
+        /// <summary>Makes DMR and NXDN packets (the peer, or the self-test's).</summary>
         internal fnecore.FneSystemBase DmrFactory => (fnecore.FneSystemBase)Peer ?? DmrFactoryForTest;
 
         /// <summary>Sends one DMR packet (the peer, or the self-test's stand-in).</summary>
@@ -63,6 +67,32 @@ namespace Sidetone.Core
             }
             else
                 DmrSendForTest?.Invoke(call, packet, sequence);
+        }
+
+        /// <summary>Sends one NXDN packet (the peer, or the self-test's stand-in).</summary>
+        internal void SendNxdn(fnecore.NXDN.NXDNCallData call, byte[] packet, ushort sequence)
+        {
+            if (Peer != null)
+            {
+                if (!Peer.Connected)
+                    throw new InvalidOperationException($"not connected to {Name}");
+                Peer.SendNXDNFrame(call, packet, sequence);
+            }
+            else
+                NxdnSendForTest?.Invoke(call, packet, sequence);
+        }
+
+        /// <summary>Sends one analog packet (the peer, or the self-test's stand-in).</summary>
+        internal void SendAnalog(byte[] packet, ushort sequence, uint streamId)
+        {
+            if (Peer != null)
+            {
+                if (!Peer.Connected)
+                    throw new InvalidOperationException($"not connected to {Name}");
+                Peer.SendAnalog(packet, sequence, streamId);
+            }
+            else
+                AnalogSendForTest?.Invoke(packet, sequence, streamId);
         }
 
         public override string ToString() => Name;

@@ -34,11 +34,16 @@ namespace Sidetone.Core
         public bool Tx { get; init; }
         /// <summary>"clear", or the algorithm.</summary>
         public string Crypt { get; init; }
-        /// <summary>The codec of <see cref="Frames"/>: IMBE (P25) or AMBE (DMR).</summary>
+        /// <summary>The codec of <see cref="Frames"/>: IMBE (P25), AMBE (DMR, NXDN) or mu-law (analog).</summary>
         public VoiceCodec Codec { get; init; }
 
         /// <summary>The length of one of <see cref="Frames"/> in a codec.</summary>
-        public static int FrameLength(VoiceCodec codec) => codec == VoiceCodec.Ambe ? DmrVoiceReceiver.CodewordLength : P25VoiceReceiver.ImbeLength;
+        public static int FrameLength(VoiceCodec codec) => codec switch
+        {
+            VoiceCodec.Ambe => DmrVoiceReceiver.CodewordLength,
+            VoiceCodec.Analog => fnecore.Analog.AnalogVoicePacketCodec.SampleCount,
+            _ => P25VoiceReceiver.ImbeLength
+        };
 
         /// <summary>A decoder for a codec's frames.</summary>
         internal static VoiceDecoder NewDecoder(VoiceCodec codec) => new VoiceDecoder(codec);
@@ -130,7 +135,7 @@ namespace Sidetone.Core
                         Source = rx.CurrentSource,
                         Who = c.Link.Aliases.Label(rx.CurrentSource),
                         Started = DateTime.Now,
-                        Crypt = alg == 0 || alg == fnecore.P25.P25Defines.P25_ALGO_UNENCRYPT || rx.Codec == VoiceCodec.Ambe ? "clear" : KeyStore.AlgorithmName(alg),
+                        Crypt = alg == 0 || alg == fnecore.P25.P25Defines.P25_ALGO_UNENCRYPT || rx is DmrVoiceReceiver ? "clear" : KeyStore.AlgorithmName(alg),
                         Codec = rx.Codec,
                         StreamId = stream
                     };

@@ -502,8 +502,8 @@ namespace Sidetone.Core
                 return "no channels";
             if (c == null)
                 return $"no channel called {t.Channel} in this system";
-            if (c.IsDmr)
-                return $"{c.Cfg.Name}: announcements aren't sent on DMR channels yet";
+            if (c.IsVoice && !c.IsP25)
+                return $"{c.Cfg.Name}: announcements aren't sent on {c.ModeName} channels yet";
             if (!c.IsP25 || c.NoTx)
                 return $"{c.Cfg.Name} can't transmit";
             if (!c.Selected)

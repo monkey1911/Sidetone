@@ -2,8 +2,9 @@
 /**
 * Sidetone - an IP dispatch console for DVMProject FNE networks.
 *
-* What the console uses of its own transmission, whichever mode the channel is: P25 (P25Transmitter) or
-* DMR (DmrTransmitter). Tones, announcements and patches still send through P25Transmitter only.
+* What the console uses of its own transmission, whichever mode the channel is: P25 (P25Transmitter), DMR
+* (DmrTransmitter), NXDN (NxdnTransmitter) or analog (AnalogTransmitter). Tones, announcements and patches still
+* send through P25Transmitter only.
 */
 
 namespace Sidetone.Core

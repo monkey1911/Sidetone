@@ -143,7 +143,7 @@ namespace Sidetone.Core
                     {
                         Key = HistoryKey(c), Channel = call.Channel, Talkgroup = call.Talkgroup, Source = call.Source, Who = call.Who,
                         Started = call.Started, Tx = call.Tx, Crypt = call.Crypt, Cut = call.Cut,
-                        Codec = call.Codec == VoiceCodec.Ambe ? "ambe" : null, Frames = Convert.ToBase64String(frames)
+                        Codec = call.Codec switch { VoiceCodec.Ambe => "ambe", VoiceCodec.Analog => "analog", _ => null }, Frames = Convert.ToBase64String(frames)
                     });
                 }
             }
@@ -235,9 +235,9 @@ namespace Sidetone.Core
                     byte[] frames;
                     try { frames = Convert.FromBase64String(s.Frames); }
                     catch (FormatException) { continue; }
-                    VoiceCodec codec = s.Codec == "ambe" ? VoiceCodec.Ambe : VoiceCodec.Imbe;
+                    VoiceCodec codec = s.Codec switch { "ambe" => VoiceCodec.Ambe, "analog" => VoiceCodec.Analog, _ => VoiceCodec.Imbe };
                     int frameLength = RecalledCall.FrameLength(codec);
-                    if (frames.Length == 0 || frames.Length % frameLength != 0 || (codec == VoiceCodec.Ambe) != c.IsDmr)
+                    if (frames.Length == 0 || frames.Length % frameLength != 0 || codec != c.Codec)
                         continue;
                     RecalledCall call = new RecalledCall
                     {

@@ -907,7 +907,7 @@ namespace Sidetone.Cli
 
             // line 1: talkgroup and crypto
             string patch = PatchName(c);
-            screen.Text(ix, y, $"TG {c.Tg}{(c.IsDmr ? $" TS{c.Slot}" : string.Empty)}{(patch != null ? $" {PatchMark(c)} {patch}" : string.Empty)}", patch != null ? Style.Of(Ansi.BrightCyan, bold: true) : Style.Of(Ansi.BrightWhite), iw);
+            screen.Text(ix, y, $"TG {c.Tg}{(c.IsDmr ? $" TS{c.Slot}" : c.IsNxdn || c.IsAnalog ? $" {c.ModeName}" : string.Empty)}{(patch != null ? $" {PatchMark(c)} {patch}" : string.Empty)}", patch != null ? Style.Of(Ansi.BrightCyan, bold: true) : Style.Of(Ansi.BrightWhite), iw);
             // a selectable channel switched to clear still decrypts what it receives, so say which half is clear
             string crypt = c.DmrSecure ? "DMR encrypted" : c.TxConfigError != null ? "TX refused" : !c.Encrypted ? "clear" : c.TxSecure ? $"{KeyStore.AlgorithmName(c.TxAlg)} 🔒" : "TX CLEAR 🔓";
             screen.TextRight(right, y, crypt, c.DmrSecure || c.TxConfigError != null ? Style.Of(Ansi.BrightYellow) : !c.Encrypted ? dim : c.TxSecure ? Style.Of(Ansi.BrightYellow) : Style.Of(Ansi.BrightRed, bold: true));
@@ -915,6 +915,8 @@ namespace Sidetone.Cli
             // line 2: key
             if (c.TxConfigError != null)
                 screen.Text(ix, y + 1, c.TxConfigError, Style.Of(Ansi.Yellow), iw);
+            else if (c.Scrambler != 0)
+                screen.Text(ix, y + 1, $"voice inversion, code {c.Scrambler}{(c.Selectable ? "  e: scrambled/clear" : string.Empty)}", Style.Of(Ansi.Green), iw);
             else if (c.Encrypted)
             {
                 bool have = keys.TryGet(c.KeyRequestAlg, c.KeyId, out _);

@@ -204,10 +204,11 @@ namespace Sidetone.Core
         /// talkgroup, a collision, or a call with priority taking over (it doesn't say which). dvmhost's fne sends it for
         /// each frame it drops, so ones that arrive just after the stop belong to the call that was stopped. UI thread.
         /// </summary>
-        internal void OnTrafficRejected(FneLink link, bool dmr, uint tg, byte slot)
+        internal void OnTrafficRejected(FneLink link, dvmconsole.Codeplug.ChannelMode mode, uint tg, byte slot)
         {
             Chan c = txChan;
-            if (!Transmitting || c == null || c.Link != link || c.IsDmr != dmr || c.Tg != tg || (dmr && slot != 0 && slot != c.Slot) ||
+            bool dmr = mode == dvmconsole.Codeplug.ChannelMode.DMR;
+            if (!Transmitting || c == null || c.Link != link || c.Mode != mode || c.Tg != tg || (dmr && slot != 0 && slot != c.Slot) ||
                 Environment.TickCount64 - rejectedAt < 500)
                 return;
             rejectedAt = Environment.TickCount64;

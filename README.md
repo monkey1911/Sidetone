@@ -10,9 +10,9 @@ There are two front ends over the same console:
 - **`sidetone`**: a graphical console (Avalonia), with light and dark themes. See [Graphical console (sidetone)](#graphical-console-sidetone).
 - **Sidetone for Android**: the same graphical console as an Android app, with a phone layout. See [Android](#android).
 
-**What works** (Linux, macOS, Windows and Android)**:** FNE login (several systems at once), P25 receive and transmit (clear, AES-256, DES, ADP/ARC4 with keys from the FNE or a KFDtool key file), DMR receive and transmit (clear, both timeslots), PipeWire audio, channel cards in tabs for the codeplug's zones, push-to-talk from the keyboard, a hotkey or a PTT device, alert tones, pages, your own tone and DTMF presets, radio commands, the channel marker, radio aliases, patching (two-way and one-way), instant recall with a call history kept between runs, audio outputs per tab and channel, recording to Opus or WAV, announcements (WAV files, or text spoken by Piper or espeak-ng, played onto talkgroups), a time announcement that can play by itself on the clock, web streams (MP3 feeds on a tab), and log files.
+**What works** (Linux, macOS, Windows and Android)**:** FNE login (several systems at once), P25 receive and transmit (clear, AES-256, DES, ADP/ARC4 with keys from the FNE or a KFDtool key file), DMR receive and transmit (clear, both timeslots), NXDN receive and transmit (clear, AES-256, DES and EHR), analog (with voice inversion), PipeWire audio, channel cards in tabs for the codeplug's zones, push-to-talk from the keyboard, a hotkey or a PTT device, alert tones, pages, your own tone and DTMF presets, radio commands, the channel marker, radio aliases, patching (two-way and one-way), instant recall with a call history kept between runs, audio outputs per tab and channel, recording to Opus or WAV, announcements (WAV files, or text spoken by Piper or espeak-ng, played onto talkgroups), a time announcement that can play by itself on the clock, web streams (MP3 feeds on a tab), and log files.
 
-**Not yet:** NXDN/analog. What we'd like to add next is in [WISHLIST.md](WISHLIST.md).
+**Not yet:** encrypted DMR, and patches, tones and announcements on DMR, NXDN and analog channels. What we'd like to add next is in [WISHLIST.md](WISHLIST.md).
 
 **Privacy:** Sidetone collects nothing for its developers; see [PRIVACY.md](PRIVACY.md).
 
@@ -33,6 +33,8 @@ There are two front ends over the same console:
 - [Codeplug](#codeplug)
   - [Several FNE systems](#several-fne-systems)
   - [DMR](#dmr)
+  - [NXDN](#nxdn)
+  - [Analog](#analog)
 - [Use](#use)
 - [Terminal console (TUI)](#terminal-console-tui)
 - [Graphical console (sidetone)](#graphical-console-sidetone)
@@ -254,6 +256,37 @@ A channel with `mode: dmr` is a DMR talkgroup (0.37 and later). Its timeslot is 
 - **Encrypted DMR** isn't decoded yet (nor by the Windows console). An encrypted call shows as encrypted and its audio is muted, and the log says so once per call. A channel with an `algo` set says "DMR encrypted" and refuses to transmit; it never sends in the clear instead.
 - **Not on DMR yet:** patches (P25 to DMR would need converting between the two voice codecs), alert tones, QCII pages, the channel marker, announcements, and radio commands or digital pages from a focused DMR channel. Each says so when tried.
 
+### NXDN
+
+A channel with `mode: nxdn` is an NXDN talkgroup (0.45 and later), following the Windows console's R02A00. Talkgroups and radio IDs are 1 to 65535 in NXDN, so if the system's `rid` is larger, give the system an `nxdnRid:` for NXDN calls. `ran:` (0 to 63, default 0) is the radio access number sent with each call.
+
+```yaml
+systems:
+  - { name: "Lab FNE", rid: "1234567", nxdnRid: "4001", ... }
+zones:
+  - name: "NXDN"
+    channels:
+      - { name: "NXDN Ops", system: "Lab FNE", tgid: "21", mode: "nxdn", ran: 1 }
+      - { name: "NXDN Secure", system: "Lab FNE", tgid: "22", mode: "nxdn", algo: "aes", keyId: "10" }
+```
+
+- **Receive and transmit** work as on P25: the card (`TG 21 · NXDN`), Listen, Mute, volume, the busy indicator, Recent calls, Instant recall, recording, the call history, PTT with the time limit, and the FNE rejecting a call.
+- **Encryption:** `algo:` is `aes`, `des` or `ehr`, with a `keyId:` from 1 to 3F (hexadecimal). Keys come from the FNE (or a local key file, for AES and DES), as for P25; an encrypted call whose key hasn't arrived is muted, and the key is asked for. Without its key, an encrypted channel refuses to transmit; it never sends in the clear instead. `selectable_encryption: true` works as on P25. A channel with any other `algo` receives but never transmits.
+- **Not on NXDN yet:** patches, alert tones, QCII pages, the channel marker, announcements, and radio commands or digital pages. Each says so when tried.
+
+### Analog
+
+A channel with `mode: analog` is an analog talkgroup (0.45 and later), for DVM networks that carry analog audio (the FNE needs `allowAnalogTraffic: true`). It's 8 kHz audio (G.711 mu-law, 20 ms a packet), as the Windows console sends it.
+
+```yaml
+      - { name: "Analog Ops", system: "Lab FNE", tgid: "31", mode: "analog" }
+      - { name: "Analog Scrambled", system: "Lab FNE", tgid: "32", mode: "analog", scrambler_code: 4, selectable_encryption: true }
+```
+
+- **Receive and transmit** work as on P25, as above. Calls are kept for Instant recall and the call history as their audio.
+- **Voice inversion:** `scrambler_code:` 2 to 16 inverts transmitted audio (Kenwood-style frequency inversion, the Windows console's codes) and undoes it on received calls. The card says `scrambled`. It hides speech from a casual listener only: it is not encryption. With `selectable_encryption: true`, `TX scrambled` switches to clear, and received calls then play as they arrive, as in the Windows console. Analog channels use `scrambler_code`, not `algo`: one with an `algo` set (or a code that isn't 2 to 16) receives but never transmits.
+- **Not on analog yet:** patches, alert tones, QCII pages, the channel marker, announcements, and radio commands or digital pages.
+
 ## Use
 
 Change into the extracted folder (the name matches the release and architecture you downloaded):
@@ -284,7 +317,7 @@ Other `listen` options:
 
 | Option | What it does |
 |---|---|
-| `--tg TGID` | Follow a talkgroup by number instead of channel name |
+| `--tg TGID` | Follow a P25 talkgroup by number instead of channel name (a channel brings its own mode: P25, DMR, NXDN or analog) |
 | `--system NAME` | Pick the system (default: the channel's, or the first one) |
 | `--wav FILE` | Also record decoded audio to a WAV file |
 | `--no-play` | Don't play audio (useful with `--wav`, or to just watch activity) |
@@ -873,7 +906,7 @@ Receive is not affected: the channel still decrypts what it hears. Channels with
 
 Sidetone encodes and decodes voice with its built-in vocoder (libvocoder, from DVMProject). Like the Windows console, it can use an **external vocoder** instead: a native library you supply. Sidetone doesn't include one; use only a library you are entitled to use.
 
-It's used for P25 (full rate) and DMR (half rate) on receive and transmit, and for replays, recordings' audio and announcements. Tone frames are unchanged (they are ready-made codewords). Sidetone calls it the same way the Windows console does, with the same encoder settings (noise suppression and automatic level on).
+It's used for P25 (full rate), and DMR and NXDN (half rate), on receive and transmit, and for replays, recordings' audio and announcements. Tone frames are unchanged (they are ready-made codewords). Sidetone calls it the same way the Windows console does, with the same encoder settings (noise suppression and automatic level on).
 
 Sidetone uses the first of these that is set:
 

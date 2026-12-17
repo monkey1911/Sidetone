@@ -225,16 +225,20 @@ namespace Sidetone.Core
         }
     } // internal sealed class AmbeCodec
 
-    /// <summary>A stream's decoder: the external vocoder while one is in use (<see cref="ExternalAmbe"/>), libvocoder otherwise.</summary>
+    /// <summary>A stream's decoder: the external vocoder while one is in use (<see cref="ExternalAmbe"/>), libvocoder otherwise;
+    /// analog frames (mu-law) need neither.</summary>
     public sealed class VoiceDecoder
     {
         private readonly MBEDecoder builtIn;
         private readonly AmbeCodec external;
+        private readonly bool analog;
 
         public VoiceDecoder(VoiceCodec codec)
         {
             ExternalAmbe.Library lib = ExternalAmbe.Current;
-            if (lib != null)
+            if (codec == VoiceCodec.Analog)
+                analog = true;
+            else if (lib != null)
                 external = new AmbeCodec(lib, codec, false);
             else
                 builtIn = new MBEDecoder(codec == VoiceCodec.Ambe ? MBE_MODE.DMR_AMBE : MBE_MODE.IMBE_88BIT);
@@ -243,7 +247,16 @@ namespace Sidetone.Core
         /// <summary>True when this stream uses the external vocoder.</summary>
         public bool External => external != null;
 
-        public int decode(byte[] codeword, short[] samples) => external != null ? external.Decode(codeword, samples) : builtIn.decode(codeword, samples);
+        public int decode(byte[] codeword, short[] samples)
+        {
+            if (analog)
+            {
+                for (int i = 0; i < samples.Length && i < codeword.Length; i++)
+                    samples[i] = fnecore.Analog.AnalogVoicePacketCodec.DecodeSample(codeword[i]);
+                return 0;
+            }
+            return external != null ? external.Decode(codeword, samples) : builtIn.decode(codeword, samples);
+        }
     } // public sealed class VoiceDecoder
 
     /// <summary>A stream's encoder: the external vocoder while one is in use (<see cref="ExternalAmbe"/>), libvocoder otherwise.</summary>

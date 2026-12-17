@@ -16,7 +16,9 @@
 using System.Globalization;
 using dvmconsole;
 using fnecore;
+using fnecore.Analog;
 using fnecore.DMR;
+using fnecore.NXDN;
 using fnecore.P25;
 using Chan = Sidetone.Core.ConsoleChannel;
 
@@ -42,8 +44,24 @@ namespace Sidetone.Core
         public bool IsDmr;
         /// <summary>The DMR timeslot, 1 or 2 (the codeplug's slot; 1 when it isn't set, as on Windows).</summary>
         public byte Slot = 1;
-        /// <summary>A channel Sidetone can listen to and transmit on (P25 or DMR).</summary>
-        public bool IsVoice => IsP25 || IsDmr;
+        /// <summary>An NXDN channel (receive and transmit, clear or encrypted; no patches, tones or announcements yet).</summary>
+        public bool IsNxdn;
+        /// <summary>An analog channel (G.711 audio; no patches, tones or announcements yet).</summary>
+        public bool IsAnalog;
+        /// <summary>The NXDN radio access number (0 to 63) sent with calls.</summary>
+        public byte Ran;
+        /// <summary>NXDN's cipher number for transmit: 0 clear, 1 EHR, 2 DES, 3 AES.</summary>
+        public byte NxdnCipher;
+        /// <summary>An analog channel's voice inversion code (2 to 16), or 0 for none.</summary>
+        public int Scrambler;
+        /// <summary>A channel Sidetone can listen to and transmit on (P25, DMR, NXDN or analog).</summary>
+        public bool IsVoice => IsP25 || IsDmr || IsNxdn || IsAnalog;
+        /// <summary>The mode's name for messages: "P25", "DMR", "NXDN", "analog", or the codeplug's for one not supported.</summary>
+        public string ModeName => IsP25 ? "P25" : IsDmr ? "DMR" : IsNxdn ? "NXDN" : IsAnalog ? "analog" : Cfg.Mode;
+        /// <summary>The codec this channel's calls are kept in.</summary>
+        public VoiceCodec Codec => IsAnalog ? VoiceCodec.Analog : IsDmr || IsNxdn ? VoiceCodec.Ambe : VoiceCodec.Imbe;
+        /// <summary>The codeplug's mode for this channel.</summary>
+        public Codeplug.ChannelMode Mode => Cfg.GetChannelMode();
         /// <summary>A DMR channel the codeplug encrypts: transmit is refused (never sent in the clear instead).</summary>
         public bool DmrSecure;
         /// <summary>Why the codeplug's P25 encryption settings are unusable (an unknown <c>algo</c>, or no valid
@@ -52,8 +70,8 @@ namespace Sidetone.Core
         public string TxConfigError;
         /// <summary>Nothing may be sent on this channel: receive-only, or its encryption settings are unusable.</summary>
         public bool NoTx => Cfg.RxOnly || TxConfigError != null;
-        /// <summary>"tg 100" on P25, "tg 100, TS1" on DMR.</summary>
-        public string TgText => IsDmr ? $"tg {Tg}, TS{Slot}" : $"tg {Tg}";
+        /// <summary>"tg 100" on P25, "tg 100, TS1" on DMR, "tg 21, NXDN", "tg 31, analog".</summary>
+        public string TgText => IsDmr ? $"tg {Tg}, TS{Slot}" : IsNxdn || IsAnalog ? $"tg {Tg}, {ModeName}" : $"tg {Tg}";
         /// <summary>What PTT sends on this channel: "tg 100, clear", "tg 100, AES-256", "tg 9, TS2, clear".</summary>
         public string TxDescription => $"{TgText}, {(DmrSecure ? "encrypted DMR, no transmit yet" : TxConfigError != null ? "no transmit: bad encryption settings" : TxSecure ? KeyStore.AlgorithmName(TxAlg) : "clear")}";
         public bool Encrypted;
@@ -241,11 +259,21 @@ namespace Sidetone.Core
                     if (on == null)
                         continue;
 
-                    bool p25 = c.GetChannelMode() == Codeplug.ChannelMode.P25;
-                    bool dmr = c.GetChannelMode() == Codeplug.ChannelMode.DMR;
-                    bool enc = p25 && !string.IsNullOrWhiteSpace(c.Algo) && !c.Algo.Equals("none", StringComparison.OrdinalIgnoreCase);
+                    Codeplug.ChannelMode mode = c.GetChannelMode();
+                    bool p25 = mode == Codeplug.ChannelMode.P25;
+                    bool dmr = mode == Codeplug.ChannelMode.DMR;
+                    bool nxdn = mode == Codeplug.ChannelMode.NXDN;
+                    bool analog = mode == Codeplug.ChannelMode.Analog;
+                    bool algo = !string.IsNullOrWhiteSpace(c.Algo) && !c.Algo.Equals("none", StringComparison.OrdinalIgnoreCase);
+                    byte cipher = nxdn ? c.GetNxdnCipherType() : (byte)0;
+                    bool scrambled = analog && c.ScramblerCode != 0 && AnalogVoiceInversion.TryGetFrequency(c.ScramblerCode, out _);
+                    bool enc = (p25 && algo) || (nxdn && cipher != 0) || scrambled;
                     uint.TryParse(c.Tgid, out uint tg);
-                    string txConfigError = p25 && !c.ValidateP25EncryptionConfig(out string configError) ? configError : null;
+                    string txConfigError = p25 && !c.ValidateP25EncryptionConfig(out string configError) ? configError
+                                         : nxdn ? NxdnConfigError(c, cipher)
+                                         : analog ? AnalogConfigError(c, algo)
+                                         : null;
+                    byte nxdnAlg = nxdn && cipher is >= 1 and <= 3 ? NxdnVoiceReceiver.KeyAlgorithm(cipher) : (byte)0;
                     ConsoleZone inZone = ZoneFor(zone, zi);
                     Chan made = new Chan
                     {
@@ -256,14 +284,19 @@ namespace Sidetone.Core
                         Tg = tg,
                         IsP25 = p25 && tg != 0,
                         IsDmr = dmr && tg != 0 && tg <= 0xFFFFFF,
+                        IsNxdn = nxdn && tg != 0 && tg <= ushort.MaxValue,
+                        IsAnalog = analog && tg != 0 && tg <= 0xFFFFFF,
+                        Ran = (byte)(c.Ran is >= 0 and <= 63 ? c.Ran : 0),
+                        NxdnCipher = nxdnAlg != 0 ? cipher : (byte)0,
+                        Scrambler = scrambled ? c.ScramblerCode : 0,
                         Slot = (byte)(c.Slot == 2 ? 2 : 1),
                         DmrSecure = dmr && c.GetDmrAlgorithmId() != 0,
                         TxConfigError = txConfigError,
                         Encrypted = enc,
                         Selectable = enc && c.SelectableEncryption,
-                        TxAlg = enc ? c.GetAlgoId() : P25Defines.P25_ALGO_UNENCRYPT,
-                        KeyRequestAlg = enc ? c.GetKeyRequestAlgoId() : (byte)0,
-                        KeyId = enc ? c.GetKeyId() : (ushort)0
+                        TxAlg = !enc ? P25Defines.P25_ALGO_UNENCRYPT : scrambled ? KeyStore.Inversion : nxdn ? (nxdnAlg != 0 ? nxdnAlg : (byte)0xFF) : c.GetAlgoId(),
+                        KeyRequestAlg = !enc || scrambled ? (byte)0 : nxdn ? nxdnAlg : c.GetKeyRequestAlgoId(),
+                        KeyId = enc && !scrambled ? c.GetKeyId() : (ushort)0
                     };
                     chans.Add(made);
                     inZone.chans.Add(made);
@@ -274,6 +307,28 @@ namespace Sidetone.Core
                 throw new ArgumentException(links.Count == 1 ? $"no channels for system '{system.Name}' in the codeplug"
                                                              : $"no channels for systems {string.Join(", ", links.Select(l => $"'{l.Name}'"))} in the codeplug");
             SetUpStreams(codeplug);
+        }
+
+        /// <summary>Why an NXDN channel's codeplug entry can't transmit (as the Windows console checks it), or null.</summary>
+        private static string NxdnConfigError(Codeplug.Channel c, byte cipher)
+        {
+            if (cipher > 3)
+                return "NXDN supports none, ehr, des, or aes encryption.";
+            if (cipher != 0 && c.GetKeyId() is 0 or > 63)
+                return "NXDN key IDs must be 1 to 3F (keyId is hexadecimal).";
+            if (c.Ran is < 0 or > 63)
+                return "NXDN ran must be 0 to 63.";
+            return null;
+        }
+
+        /// <summary>Why an analog channel's codeplug entry can't transmit (as the Windows console checks it), or null.</summary>
+        private static string AnalogConfigError(Codeplug.Channel c, bool algo)
+        {
+            if (algo)
+                return "analog voice inversion uses scrambler_code, not algo; set algo: none.";
+            if (c.ScramblerCode != 0 && !AnalogVoiceInversion.TryGetFrequency(c.ScramblerCode, out _))
+                return "analog scrambler_code must be 0 (off) or 2 to 16.";
+            return null;
         }
 
         /*
@@ -312,7 +367,9 @@ namespace Sidetone.Core
                 link.Peer.Status += m => AddLog(Tagged(l, m));
                 link.Peer.P25Frame += e => OnFrame(l, e);
                 link.Peer.DmrFrame += e => OnDmrFrame(l, e);
-                link.Peer.TrafficRejected += (dmr, tg, slot) => PostToUi(() => OnTrafficRejected(l, dmr, tg, slot));
+                link.Peer.NxdnFrame += e => OnNxdnFrame(l, e);
+                link.Peer.AnalogFrame += e => OnAnalogFrame(l, e);
+                link.Peer.TrafficRejected += (mode, tg, slot) => PostToUi(() => OnTrafficRejected(l, mode, tg, slot));
                 link.Peer.P25Control += (lco, src, dst, tsbk) => OnP25Control(l, lco, src, dst, tsbk);
                 link.Peer.Aliases = link.Aliases;
             }
@@ -610,6 +667,67 @@ namespace Sidetone.Core
             }
         }
 
+        /// <summary>An NXDN packet from one system: only that system's NXDN channels on its talkgroup take it.</summary>
+        internal void OnNxdnFrame(FneLink link, NXDNDataReceivedEvent e)
+        {
+            if (e.CallType != CallType.GROUP || e.StreamId == 0)
+                return;
+            if (tx is NxdnTransmitter mine && mine.StreamId == e.StreamId)
+                return;     // our own transmission coming back
+            bool release = e.MessageType == NXDNMessageType.MESSAGE_TYPE_TX_REL;
+            foreach (Chan c in Listeners(link, ch => ch.IsNxdn && ch.Tg == e.DstId))
+            {
+                if (c.Selected && c.Rx is NxdnVoiceReceiver rx)
+                    rx.Handle(e);
+                else
+                    ShowBusy(c, e.SrcId, e.StreamId, release);
+            }
+        }
+
+        /// <summary>An analog packet from one system: only that system's analog channels on its talkgroup take it.</summary>
+        internal void OnAnalogFrame(FneLink link, AnalogDataReceivedEvent e)
+        {
+            if (e.CallType != CallType.GROUP || e.StreamId == 0)
+                return;
+            if (tx is AnalogTransmitter mine && mine.StreamId == e.StreamId)
+                return;     // our own transmission coming back
+            bool terminator = e.AudioFrameType == AudioFrameType.TERMINATOR;
+            foreach (Chan c in Listeners(link, ch => ch.IsAnalog && ch.Tg == e.DstId))
+            {
+                if (c.Selected && c.Rx is AnalogVoiceReceiver rx)
+                    rx.Handle(e);
+                else
+                    ShowBusy(c, e.SrcId, e.StreamId, terminator);
+            }
+        }
+
+        /// <summary>One system's channels that a packet is for (a hidden zone's channels are off).</summary>
+        private List<Chan> Listeners(FneLink link, Func<Chan, bool> match)
+        {
+            lock (uiLock)
+                return chans.Where(c => c.Link == link && match(c) && !c.Hidden).ToList();
+        }
+
+        /// <summary>A channel that isn't listened to shows a call on it as busy, until its end.</summary>
+        private void ShowBusy(Chan c, uint src, uint stream, bool end)
+        {
+            lock (uiLock)
+            {
+                if (end)
+                {
+                    if (c.Active && stream == c.ActiveStream)
+                        EndBusy(c);
+                }
+                else
+                {
+                    c.Active = true;
+                    c.ActiveSrc = src;
+                    c.ActiveStream = stream;
+                    c.ActiveLast = UtcNow;
+                }
+            }
+        }
+
         /// <summary>A channel that isn't listened to stops showing busy (caller holds uiLock).</summary>
         private void EndBusy(Chan c)
         {
@@ -657,8 +775,11 @@ namespace Sidetone.Core
 
             FneLink link = c.Link;
             RadioAliasBook aliases = link.Aliases;
-            IVoiceReceiver rx = c.IsDmr ? new DmrVoiceReceiver(c.Tg, c.Slot) { Clock = () => UtcNow }
-                                        : new P25VoiceReceiver(c.Tg, link.Keys) { Clock = () => UtcNow };
+            IVoiceReceiver rx = c.IsDmr ? new DmrVoiceReceiver(c.Tg, c.Slot)
+                              : c.IsNxdn ? new NxdnVoiceReceiver(c.Tg, link.Keys)
+                              : c.IsAnalog ? new AnalogVoiceReceiver(c.Tg, () => c.TxSecure ? c.Scrambler : 0)     // as the Windows console: undone while transmit scrambles
+                              : new P25VoiceReceiver(c.Tg, link.Keys);
+            rx.Clock = () => UtcNow;
             rx.Status += s => { if (!s.StartsWith("CALL ")) AddLog($"{c.Cfg.Name}: {s}"); };
             rx.KeyNeeded += (alg, kid) => link.Peer?.RequestKey(alg, kid);
             rx.DescribeSource = aliases.Describe;
@@ -705,7 +826,7 @@ namespace Sidetone.Core
             c.Rx = rx;
             c.Active = false;
             c.Selected = true;
-            AddLog($"{c.Cfg.Name}: listening (tg {c.Tg}{(c.IsDmr ? $", TS{c.Slot}" : string.Empty)})");
+            AddLog($"{c.Cfg.Name}: listening ({c.TgText})");
             MarkDirty();
 
             if (c.Encrypted && KeyStore.IsSupported(c.KeyRequestAlg) && !c.Link.Keys.TryGet(c.KeyRequestAlg, c.KeyId, out _))
@@ -850,7 +971,9 @@ namespace Sidetone.Core
             Select(c);
 
             IVoiceTransmitter t = c.IsDmr ? new DmrTransmitter(c.Link, c.Link.ConsoleRid, c.Tg, c.Slot)
-                                          : new P25Transmitter(c.Link.Sink, c.Link.Keys, c.Link.ConsoleRid, c.Tg, c.ActiveTxAlg, c.ActiveKeyId);
+                                : c.IsNxdn ? new NxdnTransmitter(c.Link, c.Link.Keys, NxdnRid(c.Link), c.Tg, c.Ran, c.TxSecure ? c.NxdnCipher : (byte)0, c.KeyId)
+                                : c.IsAnalog ? new AnalogTransmitter(c.Link, c.Link.ConsoleRid, c.Tg, c.TxSecure ? c.Scrambler : 0)
+                                : new P25Transmitter(c.Link.Sink, c.Link.Keys, c.Link.ConsoleRid, c.Tg, c.ActiveTxAlg, c.ActiveKeyId);
             if (!t.Start(out string error))
             {
                 if (c.TxSecure && KeyStore.IsSupported(c.KeyRequestAlg))
@@ -875,9 +998,13 @@ namespace Sidetone.Core
             txFeed = t;
             if (talkPermit)
                 c.Sink?.Write(TalkPermitPcm());     // played locally once the call has started, as the Windows console does
-            AddLog($"{c.Cfg.Name}: TX start as {c.Link.ConsoleRid}{(c.IsDmr ? $" on TS{c.Slot}" : string.Empty)}{(t.Encrypted ? $" ({KeyStore.AlgorithmName(t.AlgorithmId)} key 0x{t.KeyId:X4})" : " (clear)")}");
+            AddLog($"{c.Cfg.Name}: TX start as {t.SourceId}{(c.IsDmr ? $" on TS{c.Slot}" : c.IsNxdn || c.IsAnalog ? $" ({c.ModeName})" : string.Empty)}{(t.Encrypted ? $" ({KeyStore.AlgorithmName(t.AlgorithmId)}{(t.KeyId != 0 ? $" key 0x{t.KeyId:X4}" : string.Empty)})" : " (clear)")}");
             return null;
         }
+
+        /// <summary>The console's NXDN radio ID on a system: the codeplug's nxdnRid when set (NXDN IDs stop at 65535), else its rid.</summary>
+        private static uint NxdnRid(FneLink link) =>
+            !string.IsNullOrWhiteSpace(link.Cfg.NxdnRid) && uint.TryParse(link.Cfg.NxdnRid.Trim(), out uint rid) ? rid : link.ConsoleRid;
 
         private string refusal;
         private long refusedAt;
@@ -974,8 +1101,8 @@ namespace Sidetone.Core
             IVoiceTransmitter t = tx;
             if (t == null)
                 return;
-            if (reason == null && t is DmrTransmitter { Failure: string failed })
-                reason = failed;
+            if (reason == null)
+                reason = t switch { DmrTransmitter d => d.Failure, NxdnTransmitter n => n.Failure, AnalogTransmitter a => a.Failure, _ => null };
 
             txFeed = null;      // stop feeding mic audio before the call ends
             StopPatchTx();
@@ -1558,8 +1685,8 @@ namespace Sidetone.Core
         public string SendRadioCommand(int action, uint rid)
         {
             (string label, ExtendedFunction fn) = RadioActions[action];
-            if (chans[cursor].IsDmr)
-                return "radio commands over DMR aren't supported yet; focus a P25 channel to send one";
+            if (chans[cursor].IsVoice && !chans[cursor].IsP25)
+                return $"radio commands over {chans[cursor].ModeName} aren't supported yet; focus a P25 channel to send one";
             FneLink link = CommandLink;
             RadioAliasBook aliases = link.Aliases;
             string error = NotConnectedText(link);
@@ -1579,8 +1706,8 @@ namespace Sidetone.Core
         /// </summary>
         public string SendDigitalPage(uint rid)
         {
-            if (chans[cursor].IsDmr)
-                return "digital pages over DMR aren't supported yet; focus a P25 channel to send one";
+            if (chans[cursor].IsVoice && !chans[cursor].IsP25)
+                return $"digital pages over {chans[cursor].ModeName} aren't supported yet; focus a P25 channel to send one";
             FneLink link = CommandLink;
             RadioAliasBook aliases = link.Aliases;
             string error = NotConnectedText(link);
@@ -1606,7 +1733,7 @@ namespace Sidetone.Core
         {
             Chan c = chans.Count == 0 ? null : chans[cursor];
             why = c == null ? "no channels to send on"
-                : c.IsDmr ? $"{c.Cfg.Name}: tones and announcements aren't sent on DMR channels yet"
+                : c.IsVoice && !c.IsP25 ? $"{c.Cfg.Name}: tones and announcements aren't sent on {c.ModeName} channels yet"
                 : !c.IsP25 ? $"{c.Cfg.Name}: can't transmit on a {c.Cfg.Mode} channel"
                 : c.Cfg.RxOnly ? $"{c.Cfg.Name}: receive-only channel"
                 : c.TxConfigError != null ? $"{c.Cfg.Name}: not transmitting: {c.TxConfigError}"

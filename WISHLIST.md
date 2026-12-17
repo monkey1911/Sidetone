@@ -14,46 +14,47 @@ Roughly in the order that makes sense to do them.
    - The CI script writes the FNE's config, talkgroup rules, peer list, RID list, key container and both codeplugs each run, with made-up passwords and a test key; nothing is committed. The RID list must allow both consoles' radio IDs to request keys, or the FNE silently ignores their key requests.
    - An FNE alone would not have caught the missing grant encrypt flag fixed in 0.24.2: the dvmhost site denied that grant, not the FNE. Catching that would need a dvmhost in the test too (not yet checked whether one runs without a modem).
 
-2. **Analog** (`mode: analog`), for DVM networks that carry it (CTRS doesn't today). As the Windows console's `Docs/Getting Started/03-Configurations/08-Analog.md` describes, group voice is 8 kHz G.711 mu-law in 20 ms frames, routed by talkgroup. The FNE needs `allowAnalogTraffic: true`, and each talkgroup set up in its rules.
-   - Most of it exists: fnecore's `AnalogVoicePacketCodec` (framing and mu-law), the Windows console's `AnalogTxCall` (paced 20 ms sending; queued audio finishes before the terminator), and `AnalogVoiceInversion` (already compiled into the core).
-   - Sidetone's side, following DMR (0.37): a receiver and a transmitter behind `IVoiceReceiver`/`IVoiceTransmitter`, and a third codec for Instant recall, recordings and the history.
-   - `scrambler_code` 2–16: Kenwood-style voice inversion, basic obfuscation, not encryption. `selectable_encryption: true` gives the card's scrambled/clear switch, saved per channel.
-   - Being plain audio, tones and announcements can go out on analog too (unlike DMR so far).
-   - Testing: the self-test, and two Sidetones through an FNE that allows analog. Hearing it on a radio needs an analog gateway or hotspot; the Windows console's scrambler codes are also still waiting for an over-the-air test.
-
-3. **NXDN**, for networks that carry it (CTRS doesn't). The same work as DMR (libvocoder has the codec; the Windows console's `MainWindow.NXDN.cs` and `FneSystemBase.NXDN.cs` show the framing), but with nobody to test it against a radio.
-
-4. **TMS (text messaging) and Location, over MQTT.** Waiting on others: what the FNE side will publish and accept.
+2. **TMS (text messaging) and Location, over MQTT.** Waiting on others: what the FNE side will publish and accept.
    - ~~**SMPP** (2026-11-22, from the FNE's maintainers): the console will talk to a TMS server over SMPP.~~ Dropped on 2026-11-22: SMPP can't do secure authentication. Both TMS and the new **Location** feature will go over **MQTT** instead.
    - **Client: MQTTnet** (MIT, a .NET Foundation project, 5.2 with a net10.0 build, July 2026). MQTT 3.1.1 and 5.0, TLS including client certificates, user name and password, MQTT 5 enhanced authentication (the extensible part, if the FNE side wants more than a password), WebSockets. Plain C#, so the same on Linux, macOS, Windows and Android. Sidetone is only a client; the broker is on the FNE or server side. MQTTnet's own broker can stand in for it in the self-test, as a local HTTP server does for web streams.
    - Still to learn from the FNE's maintainers: the broker's address and how a console logs in (likely new codeplug keys per system: host, port, TLS, user name, password or certificate); the topic layout and message format (JSON?) for messages, delivery receipts and locations; how radio IDs map to topics; whether location is pushed regularly or asked for.
    - What it would likely take, once known: one MQTT connection per system in the core (connecting and reconnecting with the FNE link, `FneLink`); a messages panel in the GUI and TUI, and notifications for incoming messages (Android's, and the desktop ones); for Location, the last known position per radio in the call list and radio box at first, with a map later if wanted. Secrets (passwords, a client certificate's key) are never logged, as for FNE passwords.
 
-5. **Clocks for other time zones** (as the Windows console's toolbar clocks). A few clocks in the header, each with its own label and zone; the TUI's title line could show one.
+3. **Clocks for other time zones** (as the Windows console's toolbar clocks). A few clocks in the header, each with its own label and zone; the TUI's title line could show one.
 
-6. **Export and import settings** (as the Windows console). One file to move settings to another machine: tabs, outputs, announcements, tone presets. Never key-file passwords; codeplugs stay separate.
+4. **Export and import settings** (as the Windows console). One file to move settings to another machine: tabs, outputs, announcements, tone presets. Never key-file passwords; codeplugs stay separate.
 
-7. **Even Realities G2 glasses on Android** (requested by a user). A heads-up display and PTT for the Android app, through Even's native Android SDK (`com.evenrealities.devices:even-devices-native-android`, a beta). An Even Hub plugin isn't used: it runs in Even's own app, can only connect to web addresses declared in advance (so it couldn't reach Sidetone on the same phone), and Android may suspend it.
+5. **Even Realities G2 glasses on Android** (requested by a user). A heads-up display and PTT for the Android app, through Even's native Android SDK (`com.evenrealities.devices:even-devices-native-android`, a beta). An Even Hub plugin isn't used: it runs in Even's own app, can only connect to web addresses declared in advance (so it couldn't reach Sidetone on the same phone), and Android may suspend it.
    - **Waiting** for an enterprise licence from Even Realities (the SDK turns away glasses not listed in the licence file) and a pair of G2s to test with.
    - The display (576×288, monochrome green, text only in the native SDK's docs): the current call (`SYSTEM:CHANNEL:RADIOID/ALIAS`), receiving or transmitting, the time limit's countdown, and pages as they arrive.
    - PTT: long press and release on the R1 ring or the temple touchpads, through the same hold-to-talk path as other PTT keys (and the latch after a cut-off). Still to measure: the Bluetooth delay, and whether Even's own menu takes some presses first.
    - Microphone, optional: the glasses' mics (16 kHz PCM, resampled to 8 kHz). The phone's mic and Bluetooth headsets already work. The G2 has no speakers, so receive audio stays on the phone or headset.
    - Testing: by hand only. CI has no glasses.
 
-8. **Page alerts to the console** (as the Windows console's R02A00). Call alerts addressed to the console's RID are only logged and notified today; R02A00 also plays a chime three times and lists the page until acknowledged. A chime through the focused channel's output, an entry in Recent calls (or a page list) that a click acknowledges and silences, and Android's notification as now.
+6. **Page alerts to the console** (as the Windows console's R02A00). Call alerts addressed to the console's RID are only logged and notified today; R02A00 also plays a chime three times and lists the page until acknowledged. A chime through the focused channel's output, an entry in Recent calls (or a page list) that a click acknowledges and silences, and Android's notification as now.
 
-9. **Remote patch status** (as the Windows console's R02A00, `PatchStatusService`). Each console publishes its active patches to the FNE's patch status registry every 5 s (records last 15 s), and the FNE sends back the other consoles' records, so a card shows that another console has patched its talkgroup. fnecore already has the protocol (`FnePeer.PatchStatus.cs`). Needs an FNE with the registry, R06A00 or newer; CTRS runs R06A00 since 2026-11-28.
+7. **Remote patch status** (as the Windows console's R02A00, `PatchStatusService`). Each console publishes its active patches to the FNE's patch status registry every 5 s (records last 15 s), and the FNE sends back the other consoles' records, so a card shows that another console has patched its talkgroup. fnecore already has the protocol (`FnePeer.PatchStatus.cs`). Needs an FNE with the registry, R06A00 or newer; CTRS runs R06A00 since 2026-11-28.
 
-10. **More from R02A00**, each small, to weigh one at a time:
+8. **More from R02A00**, each small, to weigh one at a time:
    - Muting receive while transmitting (a setting; the Windows console's "RX mute during TX").
    - Up to four more PTT keys, each assigned to a channel and shown in its colour on the card.
    - Holding several channels' PTT at once, and transmitting to a multi-select group together.
    - ~~fnecore's reconnect backoff and HA list fix~~ Done with the submodule move to R02A00 (fnecore 70e9d60, then 080d273).
 
-11. **Use fnecore's `SendP25TDU` for grant demands** instead of Sidetone's own `CliPeer.BuildTdu`, now that fnecore sets the grant encrypt flag (080d273, in the submodule since 2f13fdb). Less code of our own; keep the self-test that checks the control byte (0x80, plus 0x08 when encrypted).
+9. **Use fnecore's `SendP25TDU` for grant demands** instead of Sidetone's own `CliPeer.BuildTdu`, now that fnecore sets the grant encrypt flag (080d273, in the submodule since 2f13fdb). Less code of our own; keep the self-test that checks the control byte (0x80, plus 0x08 when encrypted).
 
 ## Partially implemented
 
+- ~~**Analog**~~ (`mode: analog`), for DVM networks that carry it (CTRS doesn't today). Done in 0.45: receive and transmit as the Windows console's R02A00 does it (8 kHz G.711 mu-law in 20 ms packets, routed by talkgroup; the FNE needs `allowAnalogTraffic: true`), through fnecore's `AnalogVoicePacketCodec` and the Windows console's `AnalogTxCall` and `AnalogVoiceInversion`.
+  - ~~Sidetone's side, following DMR (0.37): a receiver and a transmitter behind `IVoiceReceiver`/`IVoiceTransmitter`, and a third codec for Instant recall, recordings and the history.~~ Done in 0.45 (`AnalogVoiceReceiver`, `AnalogTransmitter`, `VoiceCodec.Analog`: frames kept as mu-law).
+  - ~~`scrambler_code` 2–16: Kenwood-style voice inversion, basic obfuscation, not encryption. `selectable_encryption: true` gives the card's scrambled/clear switch, saved per channel.~~ Done in 0.45.
+  - ~~Testing: the self-test, and two Sidetones through an FNE that allows analog.~~ Done in 0.45: both directions through a test dvmfne R06A00, clear.
+  - Still to do: tones and announcements on analog (being plain audio, they can go out there too, unlike DMR so far), and patches.
+  - Still to do: hearing it on a radio (needs an analog gateway or hotspot), and the scrambler codes over the air (the Windows console's are waiting for that too).
+- ~~**NXDN**~~, for networks that carry it (CTRS doesn't). Done in 0.45: receive and transmit, clear and encrypted (AES, DES, EHR, keys from the FNE), through fnecore's `NXDNFrame` and the Windows console's `NxdnTxCall` and `NxdnAmbeCodec` (the DMR AMBE codeword layout); `nxdnRid` for systems whose `rid` is above 65535, `ran` per channel.
+  - ~~Testing: two Sidetones through an FNE that carries NXDN.~~ Done in 0.45: both directions through a test dvmfne R06A00, clear and AES with the FNE's key.
+  - Still to do: patches, tones, announcements, radio commands and digital pages over NXDN.
+  - Still to do: hearing it on an NXDN radio (nobody to test it with yet).
 - **Choosing which panels show** (as the Windows console's widget selection). Hide Recent calls, the log, alert tones or the transmit bar to give the cards more room.
   - ~~Fold the bottom panels (Recent calls and the log) down to one line.~~ Done in 0.39 (a title's ▾/▸, `b` in the TUI; remembered).
   - Still to do: hiding the alert tones row and other panels outright.
@@ -67,7 +68,7 @@ Roughly in the order that makes sense to do them.
   - Still to do: DMR channels in patches (P25 to DMR needs transcoding between IMBE and AMBE).
   - Still to do: alert tones, QCII pages, the channel marker and announcements on DMR channels.
   - Still to do: radio commands and digital pages over DMR.
-  - ~~**Analog** too, once we've confirmed how DVM carries it (the Windows console has `MainWindow.Analog.cs`). It may be the simplest.~~ Moved to its own entry (item 2 since 0.38; item 4 when moved) on 2026-11-23, now that the Windows console documents how DVM carries it.
+  - ~~**Analog** too, once we've confirmed how DVM carries it (the Windows console has `MainWindow.Analog.cs`). It may be the simplest.~~ Moved to its own entry (item 2 since 0.38; item 4 when moved) on 2026-11-23, now that the Windows console documents how DVM carries it. Done in 0.45 (see **Analog** above).
 - ~~**Windows 10/11 and macOS.**~~ (macOS: done in 0.34; Windows: done in 0.35.) Avalonia and most of the core are already cross-platform, and audio goes through one backend interface (0.23). The Linux-only parts are the audio backend (PipeWire), PTT devices (evdev) and the control socket, so each platform needs its own version of those.
   - ~~macOS is new ground.~~ Done in 0.34: PortAudio over Core Audio, macOS's own speech (`say`), Keychain and notifications, Cmd for Ctrl. Windows already has the upstream console, so the gain there is smaller.
   - ~~**Windows next (0.35):**~~ Done in 0.35: an Inno Setup installer for x64 and ARM64 (per user, no admin), NAudio WASAPI audio (the Windows console's library), SAPI speech, Credential Manager, the TUI through the console's VT mode, CI on `windows-latest` and `windows-11-arm` (both suites natively, then install, the installed self-test and uninstall on both; Windows builds keep .NET's globalization for IANA time zones). The owner tests on Windows 10 and 11 x64 and Windows 11 ARM.

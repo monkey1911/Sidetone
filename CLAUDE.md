@@ -8,7 +8,24 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
 
 ## State at hand-off (2026-11-16)
 
-- Version **0.44.1** on `main` (set once, in `src/Directory.Build.props`): 0.44.0 reworded (public text says "external
+- Version **0.45.0** on `main` (set once, in `src/Directory.Build.props`): **NXDN and analog**, as the Windows console's
+  R02A00. `ConsoleChannel.IsNxdn`/`IsAnalog`, `ModeName`, `Codec`, `Mode`; `Ran`, `NxdnCipher` (wire 1 EHR, 2 DES, 3 AES),
+  `Scrambler` (analog voice inversion 2–16). NXDN: `NxdnVoiceReceiver` (fnecore's `NXDNFrame.Decode`, keys looked up under the
+  key service's algorithm, `NxdnVoiceReceiver.KeyAlgorithm`: 0x84/0x81/1, so P25's `KeyStore` holds them; EHR is now
+  `KeyStore.IsSupported`), `NxdnTransmitter` around the linked `NXDN/NxdnTxCall.cs` and `NxdnAmbeCodec.cs` (AMBE codewords,
+  `VoiceCodec.Ambe`, the external vocoder too); source = the system's `nxdnRid` when set (NXDN IDs stop at 65535),
+  `FneLink.SendNxdn`. Analog: `AnalogVoiceReceiver` (inversion undone while `TxSecure`, as Windows), `AnalogTransmitter` around
+  the linked `AnalogTxCall.cs`, `CliPeer.SendAnalog`, `VoiceCodec.Analog` = 160 mu-law bytes a frame (`VoiceDecoder` plays
+  them; history codec "analog"); `KeyStore.Inversion` (0xF0, "scrambled") is a display-only pseudo-algorithm. Codeplug errors
+  (`NxdnConfigError`, `AnalogConfigError`) go to `TxConfigError`. In-Call Control now carries a `Codeplug.ChannelMode`
+  (`CliPeer.TrafficRejected`, `OnTrafficRejected`), NXDN and analog included. Not on either yet (refused with the mode's
+  name): patches, tones, announcements, radio commands. `sidetone-cli listen` follows any mode (a channel's; `--tg` = P25).
+  Tested: self-test (`SelfTest.NxdnAnalog.cs`), and live through the owner's test dvmfne R06A00 (snepfne): two consoles
+  both ways, NXDN clear and AES (key from the FNE), analog clear; not on a radio, and DES/EHR/scrambling only by the
+  self-test (scrambling) or not at all (DES, EHR). The live rig: tmux TUIs, a PipeWire null-audio-sink as a virtual mic
+  (Audio/Source/Virtual) fed by `pw-play -P '{ node.name = ... }' --target 0` plus `pw-link` (pw-play won't link to a source
+  itself, and Sidetone's own outputs are also named pw-play), a null sink as output so nothing plays aloud.
+  0.44.1: 0.44.0 reworded (public text says "external
   vocoder") and a Windows self-test race fixed. 0.44.0: an **external vocoder** (`ExternalAmbe.cs`),
   as the Windows console's: a native library with the same API, supplied by the operator, never shipped or in CI. **Public
   text (README, release notes, UI, commits) says "external vocoder" and never names the vendor's DLL** (the owner's rule).
@@ -286,7 +303,7 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
   file box; from 0.26: Opus recordings and Delete after; from 0.28: one-way patches, outputs per
   tab and channel, the call history between runs; from 0.29: announcements, `listen --key-file`; from 0.30: the scheduled time announcement, the new announcement level (0.30.3); from 0.31:
   on Android, hardware PTT keys on the Sonim XP Pro; from 0.32: web streams (a real feed, and
-  one with a password); from 0.37: DMR receive and transmit on the air (CTRS's DMR FNE); from 0.38: the time limit's beeps and
+  one with a password); from 0.37: DMR receive and transmit on the air (CTRS's DMR FNE); from 0.45: NXDN and analog on a radio or a real network, NXDN DES and EHR, and analog scrambling against a radio or the Windows console; from 0.38: the time limit's beeps and
   latch, the talkgroup check against CTRS's real talkgroup list, and the chimes on a real drop; from 0.39:
   tone presets heard on a radio, DTMF presets reaching a decoder (doubtful through IMBE), MIDI import of a
   real file, and folding; from 0.43: the PTT key prompt and the denied tone on Android (the Zebra lost short tones before), and the FNE rejecting a call; from 0.40: the Windows icon on a real install (CI checks the exe), the marker's
@@ -299,8 +316,7 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
   (Piper is installed on the owner's Surface, through `uv tool install piper-tts`, with the
   en_US-lessac-medium voice).
 - Next on the wishlist ("To be implemented"): a CI test against a real dvmfne (no longer waiting: dvmhost's
-  `r05a06_dev` merged into `master` as R06A00, eb2f9ae, on 2026-11-27); analog (`mode: analog`, G.711 mu-law; for any DVM network, though CTRS doesn't carry it);
-  NXDN; TMS and Location over MQTT (waiting on details); then Windows-console parity items
+  `r05a06_dev` merged into `master` as R06A00, eb2f9ae, on 2026-11-27); TMS and Location over MQTT (waiting on details); then Windows-console parity items
   (extra clocks, settings export, hiding panels). Sidetone is for any DVM
   network, not only CTRS (the owner's word). DMR's leftovers (encryption, patches, tones and
   announcements, radio commands) are under "Partially implemented". The TUI's only remaining gap is audio over SSH.

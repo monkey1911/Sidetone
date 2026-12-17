@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+* Sidetone - an IP dispatch console for DVMProject FNE networks.
+*
+* Analog transmit for the console's PTT: group voice on a talkgroup as 20 ms G.711 mu-law packets, through the
+* Windows console's AnalogTxCall (paced on its own task, queued audio finishing before the terminator, voice
+* inversion when the channel scrambles). Recall keeps the clear audio, as mu-law.
+*/
+
+using dvmconsole;
+
+namespace Sidetone.Core
+{
+    public sealed class AnalogTransmitter : IVoiceTransmitter
+    {
+        private readonly FneLink link;
+        private readonly int scrambler;
+        private readonly object sync = new object();
+        private AnalogTxCall call;
+        private AnalogTxCall lastEnded;
+        private volatile int framesSent;
+
+        public VoiceCodec Codec => VoiceCodec.Analog;
+        public uint SourceId { get; }
+        public uint Talkgroup { get; }
+        public byte AlgorithmId => scrambler != 0 ? KeyStore.Inversion : (byte)0;
+        public ushort KeyId => 0;
+        public bool Encrypted => scrambler != 0;
+        public bool IsTransmitting { get; private set; }
+        public uint StreamId { get; private set; }
+        public DateTime StartedAt { get; private set; }
+        public int FramesSent => framesSent;
+        /// <summary>Why the transmission stopped by itself (the network failed), or null.</summary>
+        public string Failure { get; private set; }
+
+        public event Action<byte[]> ClearFrame;
+
+        /// <param name="scrambler">The voice inversion code, 2 to 16, or 0 for none.</param>
+        public AnalogTransmitter(FneLink link, uint sourceId, uint talkgroup, int scrambler)
+        {
+            this.link = link;
+            SourceId = sourceId;
+            Talkgroup = talkgroup;
+            this.scrambler = scrambler;
+        }
+
+        public bool Start(out string error)
+        {
+            lock (sync)
+            {
+                error = null;
+                if (IsTransmitting)
+                    return true;
+                if (SourceId == 0 || SourceId > 0xFFFFFF)
+                {
+                    error = "the system has no valid 'rid' in the codeplug (analog needs 1 to 16777215)";
+                    return false;
+                }
+                if (Talkgroup == 0 || Talkgroup > 0xFFFFFF)
+                {
+                    error = "analog talkgroups are 1 to 16777215";
+                    return false;
+                }
+                if (scrambler != 0 && !AnalogVoiceInversion.TryGetFrequency(scrambler, out _))
+                {
+                    error = "scrambler_code must be 0 (off) or 2 to 16";
+                    return false;
+                }
+                if (!link.CanSend)
+                {
+                    error = $"not connected to {link.Name}";
+                    return false;
+                }
+
+                uint stream = StreamId = P25Transmitter.NewStreamId();
+                call = new AnalogTxCall(SourceId, Talkgroup, stream, scrambler, (packet, sequence) => link.SendAnalog(packet, sequence, stream));
+                framesSent = 0;
+                Failure = null;
+                StartedAt = DateTime.UtcNow;
+                IsTransmitting = true;
+                return true;
+            }
+        }
+
+        public void PushAudio(short[] samples)
+        {
+            AnalogTxCall c;
+            lock (sync)
+            {
+                if (!IsTransmitting)
+                    return;
+                c = call;
+            }
+            try
+            {
+                ClearFrame?.Invoke(AnalogVoiceReceiver.Encode(samples));
+                c.Process(samples);
+                framesSent++;
+            }
+            catch (InvalidOperationException ex)
+            {
+                // the sender stopped (the network went away): stop rather than keep queueing
+                lock (sync)
+                    Failure ??= c.Completion.Exception?.GetBaseException().Message ?? ex.Message;
+                Stop();
+            }
+        }
+
+        public void Stop()
+        {
+            AnalogTxCall c;
+            lock (sync)
+            {
+                if (!IsTransmitting)
+                    return;
+                IsTransmitting = false;
+                c = call;
+                call = null;
+                lastEnded = c;
+            }
+            // what's queued still goes out at its pace, then the terminator
+            c.End();
+            _ = c.Completion.ContinueWith(_ => c.Dispose(), TaskScheduler.Default);
+        }
+
+        /// <summary>Waits until everything queued has gone out and the call has ended (self-test).</summary>
+        internal bool WaitSentForTest(TimeSpan timeout)
+        {
+            AnalogTxCall c = call ?? lastEnded;
+            try { return c == null || c.Completion.Wait(timeout); }
+            catch (AggregateException) { return true; }     // it ended, by failing
+        }
+
+        public void Dispose() => Stop();
+    } // public sealed class AnalogTransmitter
+}

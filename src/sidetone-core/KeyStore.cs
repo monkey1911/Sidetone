@@ -77,10 +77,13 @@ namespace Sidetone.Core
         }
 
         /// <summary>
-        /// True for the P25 voice algorithms the decoder supports.
+        /// True for the voice algorithms the decoders support: P25's, and NXDN's EHR (NXDN's DES and AES keys are P25's).
         /// </summary>
         public static bool IsSupported(byte algId) =>
-            algId == P25Defines.P25_ALGO_AES || algId == P25Defines.P25_ALGO_DES || algId == P25Defines.P25_ALGO_ARC4;
+            algId == P25Defines.P25_ALGO_AES || algId == P25Defines.P25_ALGO_DES || algId == P25Defines.P25_ALGO_ARC4 || algId == fnecore.NXDN.NXDNCrypto.Ehr;
+
+        /// <summary>Stands for an analog channel's voice inversion where an algorithm is shown; never sent or stored.</summary>
+        public const byte Inversion = 0xF0;
 
         /// <summary>
         /// Human-readable algorithm name.
@@ -91,6 +94,8 @@ namespace Sidetone.Core
             P25Defines.P25_ALGO_AES => "AES-256",
             P25Defines.P25_ALGO_DES => "DES-OFB",
             P25Defines.P25_ALGO_ARC4 => "ADP/ARC4",
+            fnecore.NXDN.NXDNCrypto.Ehr => "EHR",
+            Inversion => "scrambled",
             _ => $"0x{algId:X2}"
         };
     } // public sealed class KeyStore

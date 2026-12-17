@@ -96,7 +96,7 @@ namespace Sidetone.Cli
             Console.WriteLine("  sidetone-cli ptt      down | up | toggle | hold | status [--socket PATH]");
             Console.WriteLine("  sidetone-cli selftest");
             Console.WriteLine();
-            Console.WriteLine("listen follows one P25 talkgroup and plays them through the sound system (PipeWire).");
+            Console.WriteLine("listen follows one talkgroup (a channel's: P25, DMR, NXDN or analog; --tg: P25) and plays its calls through the sound system (PipeWire).");
             Console.WriteLine("devices lists the audio outputs and inputs. --output / --input pick one by any unique");
             Console.WriteLine("part of its name (or its ID); without them the system default is used.");
             Console.WriteLine("ptt controls a running console (sidetone or 'sidetone-cli tui') from a hotkey or script: bind 'ptt down' to a key's");
@@ -132,8 +132,7 @@ namespace Sidetone.Cli
             foreach (Codeplug.Channel c in AllChannels(cp))
             {
                 string crypto = string.IsNullOrWhiteSpace(c.Algo) || c.Algo.Equals("none", StringComparison.OrdinalIgnoreCase) ? "clear" : c.Algo;
-                string note = c.GetChannelMode() == Codeplug.ChannelMode.P25 ? string.Empty : "  (not P25; not supported yet)";
-                Console.WriteLine($"{c.Name,-24} {c.Tgid,8}  {c.Mode,-6} {crypto,-8} {c.System}{note}");
+                Console.WriteLine($"{c.Name,-24} {c.Tgid,8}  {c.Mode,-6} {crypto,-8} {c.System}");
             }
 
             return 0;
@@ -228,8 +227,6 @@ namespace Sidetone.Cli
             }
             else if (channel != null)
             {
-                if (channel.GetChannelMode() != Codeplug.ChannelMode.P25)
-                    throw new ArgumentException($"channel '{channel.Name}' is {channel.Mode}; Sidetone only supports P25 so far");
                 if (!uint.TryParse(channel.Tgid, out tg))
                     throw new ArgumentException($"channel '{channel.Name}' has an invalid tgid '{channel.Tgid}'");
             }
@@ -242,10 +239,12 @@ namespace Sidetone.Cli
                 : cp.Systems.FirstOrDefault(s => string.Equals(s.Name, systemName, StringComparison.OrdinalIgnoreCase))
                     ?? throw new ArgumentException($"no system named '{systemName}'");
 
-            // the channel's configured key, requested from the FNE as soon as we're logged in
-            bool channelEncrypted = channel != null && !string.IsNullOrWhiteSpace(channel.Algo) &&
-                                    !channel.Algo.Equals("none", StringComparison.OrdinalIgnoreCase);
-            byte configuredAlg = channelEncrypted ? channel.GetKeyRequestAlgoId() : (byte)0;
+            // --tg alone follows a P25 talkgroup; a channel brings its mode
+            Codeplug.ChannelMode mode = opt.Tg == null && channel != null ? channel.GetChannelMode() : Codeplug.ChannelMode.P25;
+
+            // the channel's configured key, requested from the FNE as soon as we're logged in (P25 and NXDN have keys)
+            bool channelEncrypted = channel != null && mode is Codeplug.ChannelMode.P25 or Codeplug.ChannelMode.NXDN && channel.HasEncryptionConfig();
+            byte configuredAlg = !channelEncrypted ? (byte)0 : mode == Codeplug.ChannelMode.NXDN ? NxdnVoiceReceiver.KeyAlgorithm(channel.GetNxdnCipherType()) : channel.GetKeyRequestAlgoId();
             ushort configuredKeyId = channelEncrypted ? channel.GetKeyId() : (ushort)0;
             if (channelEncrypted)
                 Say($"'{channel.Name}' uses {KeyStore.AlgorithmName(configuredAlg)} key 0x{configuredKeyId:X4}; it will be requested from the FNE");
@@ -285,10 +284,20 @@ namespace Sidetone.Cli
                 listenKeys = OpenListenKeyFile(StartupChoices.KeyFile(cp, opt.KeyFile, savedForKeys), keys, AskKeyFilePassword);
                 if (UseAmbe(StartupChoices.AmbeLibrary(opt.Ambe, savedForKeys), opt.Ambe != null) is string ambeNote)
                     Say(ambeNote);
-                using P25VoiceReceiver receiver = new P25VoiceReceiver(tg, keys);
+                using IVoiceReceiver receiver = mode switch
+                {
+                    Codeplug.ChannelMode.DMR => new DmrVoiceReceiver(tg, (byte)(channel.Slot == 2 ? 2 : 1)),
+                    Codeplug.ChannelMode.NXDN => new NxdnVoiceReceiver(tg, keys),
+                    Codeplug.ChannelMode.Analog => new AnalogVoiceReceiver(tg, () => channel.ScramblerCode),
+                    _ => new P25VoiceReceiver(tg, keys)
+                };
+                int calls = 0;
+                long frames = 0;
                 receiver.Status += Say;
+                receiver.CallStarted += _ => calls++;
                 receiver.Audio += samples =>
                 {
+                    frames++;
                     ApplyGain(samples, opt.Gain);
                     foreach (IAudioSink sink in sinks)
                         sink.Write(samples);
@@ -301,7 +310,13 @@ namespace Sidetone.Cli
 
                 CliPeer peer = new CliPeer(system, keys, opt.Verbose) { Aliases = aliases };
                 peer.Status += Say;
-                peer.P25Frame += e => receiver.Handle(e.DstId, e.SrcId, e.DUID, e.StreamId, e.Data);
+                switch (receiver)
+                {
+                    case P25VoiceReceiver p25: peer.P25Frame += e => p25.Handle(e.DstId, e.SrcId, e.DUID, e.StreamId, e.Data); break;
+                    case DmrVoiceReceiver dmr: peer.DmrFrame += e => dmr.Handle(e); break;
+                    case NxdnVoiceReceiver nxdn: peer.NxdnFrame += e => nxdn.Handle(e); break;
+                    case AnalogVoiceReceiver analog: peer.AnalogFrame += e => analog.Handle(e); break;
+                }
 
                 // a call using a key we don't hold yet asks the FNE for it
                 receiver.KeyNeeded += (alg, kid) => peer.RequestKey(alg, kid);
@@ -312,7 +327,7 @@ namespace Sidetone.Cli
                 Console.CancelKeyPress += (s, e) => { e.Cancel = true; stop.Set(); };
                 AppDomain.CurrentDomain.ProcessExit += (s, e) => stop.Set();
 
-                Say($"connecting to {system.Name} ({system.Address}:{system.Port}) as peer {system.PeerId}, following tg {tg}{(channel != null ? $" ({channel.Name})" : string.Empty)}");
+                Say($"connecting to {system.Name} ({system.Address}:{system.Port}) as peer {system.PeerId}, following {(mode == Codeplug.ChannelMode.P25 ? string.Empty : $"{mode} ")}tg {tg}{(channel != null ? $" ({channel.Name})" : string.Empty)}");
                 peer.Start();
 
                 DateTime started = DateTime.Now;
@@ -326,7 +341,7 @@ namespace Sidetone.Cli
                     }
                 }
 
-                Say($"stopping ({receiver.CallsSeen} calls, {receiver.FramesDecoded} voice frames decoded)");
+                Say($"stopping ({calls} calls, {frames} voice frames played)");
                 peer.Stop();
                 return 0;
             }
