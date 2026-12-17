@@ -8,7 +8,21 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
 
 ## State at hand-off (2026-11-16)
 
-- Version **0.45.0** on `main` (set once, in `src/Directory.Build.props`): **NXDN and analog**, as the Windows console's
+- Version **0.46.0** on `main` (set once, in `src/Directory.Build.props`): **tones and MDC1200 on analog**.
+  `ConsoleChannel.SendsTones` (P25 or analog) replaces `IsP25` in `FocusedTarget`, scheduled announcements and the
+  announcement boxes; `ToneJob` takes any `IVoiceTransmitter` (P25 gets tone frames, others `TonePlan.Pcm(AirAmplitude)`,
+  0.14 peak). MDC1200 (`Mdc1200.cs`: `MdcPacket`, `Mdc1200.Encode/Block/Unblock/Crc`, `MdcDecoder`): **Sidetone's own
+  code**, written from the format; Kaufman's mdc-encode-decode is GPL-2.0-only (not compatible with AGPL-3.0), so never
+  copy from it; the self-test's known blocks came from a Python transcription of its steps (compiling the downloaded C
+  was refused by the auto-mode classifier). Decoder: 8 bit clocks an eighth of a bit apart, each bit judged by the lag-2
+  autocorrelation (level-free), sync within 2 bits either polarity, CRC only (no ECC). `AppSettings.MdcId` (hex) and
+  `MdcPttId` (start/end/both; Settings row "MDC1200 ID"); `AnalogTransmitter.PreBurst` replaces the first mic frames,
+  `PostBurst` is queued at Stop (9 frames, under `AnalogTxCall`'s 250 ms). On a focused analog channel the radio box sends
+  MDC radio check/stun/revive and the page box a call alert (double packet 35 89 target / 83 0D from), the typed RID's
+  digits read as the unit (`TryUnitFromRid`), through `SendTone` (`DispatchConsole.Mdc.cs`). `AnalogVoiceReceiver` runs
+  the decoder (`Mdc` event): a PTT ID whose hex digits are decimal becomes the call's source; the network's late source
+  change is followed (`networkSource`). Tested by the self-test only.
+  0.45.0: **NXDN and analog**, as the Windows console's
   R02A00. `ConsoleChannel.IsNxdn`/`IsAnalog`, `ModeName`, `Codec`, `Mode`; `Ran`, `NxdnCipher` (wire 1 EHR, 2 DES, 3 AES),
   `Scrambler` (analog voice inversion 2–16). NXDN: `NxdnVoiceReceiver` (fnecore's `NXDNFrame.Decode`, keys looked up under the
   key service's algorithm, `NxdnVoiceReceiver.KeyAlgorithm`: 0x84/0x81/1, so P25's `KeyStore` holds them; EHR is now
@@ -303,7 +317,7 @@ built versions 0.4 to 0.23; read it, then `README.md` (user-facing behaviour) an
   file box; from 0.26: Opus recordings and Delete after; from 0.28: one-way patches, outputs per
   tab and channel, the call history between runs; from 0.29: announcements, `listen --key-file`; from 0.30: the scheduled time announcement, the new announcement level (0.30.3); from 0.31:
   on Android, hardware PTT keys on the Sonim XP Pro; from 0.32: web streams (a real feed, and
-  one with a password); from 0.37: DMR receive and transmit on the air (CTRS's DMR FNE); from 0.45: NXDN and analog on a radio or a real network, NXDN DES and EHR, and analog scrambling against a radio or the Windows console; from 0.38: the time limit's beeps and
+  one with a password); from 0.37: DMR receive and transmit on the air (CTRS's DMR FNE); from 0.46: tones and MDC1200 on analog with a radio or gateway (MDC only against the self-test's coding), and the Settings row on a device; from 0.45: NXDN and analog on a radio or a real network, NXDN DES and EHR, and analog scrambling against a radio or the Windows console; from 0.38: the time limit's beeps and
   latch, the talkgroup check against CTRS's real talkgroup list, and the chimes on a real drop; from 0.39:
   tone presets heard on a radio, DTMF presets reaching a decoder (doubtful through IMBE), MIDI import of a
   real file, and folding; from 0.43: the PTT key prompt and the denied tone on Android (the Zebra lost short tones before), and the FNE rejecting a call; from 0.40: the Windows icon on a real install (CI checks the exe), the marker's

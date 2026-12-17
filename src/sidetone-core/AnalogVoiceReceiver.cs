@@ -20,9 +20,11 @@ namespace Sidetone.Core
         private readonly Func<int> scrambler;
         private readonly object sync = new object();
         private AnalogVoiceInversion inverter;
+        private readonly MdcDecoder mdc = new MdcDecoder();
 
         private uint streamId;
         private uint sourceId;
+        private uint networkSource;     // the source the packets carry (an MDC PTT ID may name the talker instead)
         private DateTime callStarted;
         private DateTime lastFrame;
         private int callFrames;
@@ -33,6 +35,8 @@ namespace Sidetone.Core
         public event Action<byte[]> Codeword;
         public event Action<uint> CallStarted;
         public event Action<uint, double, int, int, string> CallEnded;
+        /// <summary>Raised with each MDC1200 packet heard in a call (on the network thread, under the receiver's lock).</summary>
+        public event Action<MdcPacket> Mdc;
 
         public VoiceCodec Codec => VoiceCodec.Analog;
         public bool InCall => streamId != 0;
@@ -56,6 +60,24 @@ namespace Sidetone.Core
         {
             this.talkgroup = talkgroup;
             this.scrambler = scrambler ?? (() => 0);
+            mdc.Packet += OnMdc;
+        }
+
+        private void OnMdc(MdcPacket p)
+        {
+            // a PTT ID names the talker when its digits read as a radio ID (1234 for unit 1234)
+            if (p.Op == MdcPacket.PttId && streamId != 0 && Mdc1200.RidFromUnit(p.Unit) is uint rid and not 0)
+                SetSource(rid);
+            Mdc?.Invoke(p);
+        }
+
+        /// <summary>The talker became known during the call (a PTT ID, or the network's late source update).</summary>
+        private void SetSource(uint rid)
+        {
+            if (rid == sourceId)
+                return;
+            sourceId = rid;
+            Status?.Invoke($"talker is {Src(rid)}");
         }
 
         /// <summary>One analog packet from the network.</summary>
@@ -85,6 +107,11 @@ namespace Sidetone.Core
                         EndCall();      // another call took the talkgroup without its end arriving
                     StartCall(srcId, stream);
                 }
+                else if (srcId != networkSource)
+                {
+                    networkSource = srcId;
+                    SetSource(srcId);      // as the Windows console: analog may name the talker late (a gateway's MDC decode)
+                }
                 lastFrame = Clock();
 
                 byte[] law;
@@ -98,6 +125,7 @@ namespace Sidetone.Core
                 Codeword?.Invoke(law);
                 FramesDecoded++;
                 callFrames++;
+                mdc.Feed(samples);
                 Audio?.Invoke(samples);
             }
         }
@@ -127,9 +155,10 @@ namespace Sidetone.Core
         private void StartCall(uint srcId, uint stream)
         {
             streamId = stream;
-            sourceId = srcId;
+            sourceId = networkSource = srcId;
             callStarted = DateTime.Now;
             callFrames = 0;
+            mdc.Reset();
             int code = scrambler();
             inverter = code != 0 && AnalogVoiceInversion.TryGetFrequency(code, out _) ? new AnalogVoiceInversion(code) : null;
             Status?.Invoke($"CALL START  src {Src(srcId)}  tg {talkgroup} (analog)  stream {stream}");

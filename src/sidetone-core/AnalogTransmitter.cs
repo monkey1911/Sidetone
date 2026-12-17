@@ -35,6 +35,12 @@ namespace Sidetone.Core
 
         public event Action<byte[]> ClearFrame;
 
+        /// <summary>An MDC1200 burst sent at the start in place of the microphone (a pre PTT ID), or null; set before Start.</summary>
+        public short[] PreBurst { get; set; }
+        /// <summary>An MDC1200 burst sent after the microphone at the end (a post PTT ID), or null.</summary>
+        public short[] PostBurst { get; set; }
+        private Queue<short[]> pre;
+
         /// <param name="scrambler">The voice inversion code, 2 to 16, or 0 for none.</param>
         public AnalogTransmitter(FneLink link, uint sourceId, uint talkgroup, int scrambler)
         {
@@ -75,6 +81,7 @@ namespace Sidetone.Core
                 uint stream = StreamId = P25Transmitter.NewStreamId();
                 call = new AnalogTxCall(SourceId, Talkgroup, stream, scrambler, (packet, sequence) => link.SendAnalog(packet, sequence, stream));
                 framesSent = 0;
+                pre = PreBurst == null ? null : new Queue<short[]>(Mdc1200.Frames(PreBurst));
                 Failure = null;
                 StartedAt = DateTime.UtcNow;
                 IsTransmitting = true;
@@ -90,7 +97,14 @@ namespace Sidetone.Core
                 if (!IsTransmitting)
                     return;
                 c = call;
+                if (pre?.Count > 0)
+                    samples = pre.Dequeue();      // the microphone waits for the PTT ID, as on a radio
             }
+            Send(c, samples);
+        }
+
+        private void Send(AnalogTxCall c, short[] samples)
+        {
             try
             {
                 ClearFrame?.Invoke(AnalogVoiceReceiver.Encode(samples));
@@ -118,6 +132,9 @@ namespace Sidetone.Core
                 call = null;
                 lastEnded = c;
             }
+            if (PostBurst != null)
+                foreach (short[] frame in Mdc1200.Frames(PostBurst))
+                    Send(c, frame);      // nine frames, all queued at once: within the call's 250 ms queue
             // what's queued still goes out at its pace, then the terminator
             c.End();
             _ = c.Completion.ContinueWith(_ => c.Dispose(), TaskScheduler.Default);

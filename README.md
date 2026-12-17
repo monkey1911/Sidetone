@@ -10,9 +10,9 @@ There are two front ends over the same console:
 - **`sidetone`**: a graphical console (Avalonia), with light and dark themes. See [Graphical console (sidetone)](#graphical-console-sidetone).
 - **Sidetone for Android**: the same graphical console as an Android app, with a phone layout. See [Android](#android).
 
-**What works** (Linux, macOS, Windows and Android)**:** FNE login (several systems at once), P25 receive and transmit (clear, AES-256, DES, ADP/ARC4 with keys from the FNE or a KFDtool key file), DMR receive and transmit (clear, both timeslots), NXDN receive and transmit (clear, AES-256, DES and EHR), analog (with voice inversion), PipeWire audio, channel cards in tabs for the codeplug's zones, push-to-talk from the keyboard, a hotkey or a PTT device, alert tones, pages, your own tone and DTMF presets, radio commands, the channel marker, radio aliases, patching (two-way and one-way), instant recall with a call history kept between runs, audio outputs per tab and channel, recording to Opus or WAV, announcements (WAV files, or text spoken by Piper or espeak-ng, played onto talkgroups), a time announcement that can play by itself on the clock, web streams (MP3 feeds on a tab), and log files.
+**What works** (Linux, macOS, Windows and Android)**:** FNE login (several systems at once), P25 receive and transmit (clear, AES-256, DES, ADP/ARC4 with keys from the FNE or a KFDtool key file), DMR receive and transmit (clear, both timeslots), NXDN receive and transmit (clear, AES-256, DES and EHR), analog (with voice inversion and MDC1200), PipeWire audio, channel cards in tabs for the codeplug's zones, push-to-talk from the keyboard, a hotkey or a PTT device, alert tones, pages, your own tone and DTMF presets, radio commands, the channel marker, radio aliases, patching (two-way and one-way), instant recall with a call history kept between runs, audio outputs per tab and channel, recording to Opus or WAV, announcements (WAV files, or text spoken by Piper or espeak-ng, played onto talkgroups), a time announcement that can play by itself on the clock, web streams (MP3 feeds on a tab), and log files.
 
-**Not yet:** encrypted DMR, and patches, tones and announcements on DMR, NXDN and analog channels. What we'd like to add next is in [WISHLIST.md](WISHLIST.md).
+**Not yet:** encrypted DMR, patches on DMR, NXDN and analog channels, and tones and announcements on DMR and NXDN. What we'd like to add next is in [WISHLIST.md](WISHLIST.md).
 
 **Privacy:** Sidetone collects nothing for its developers; see [PRIVACY.md](PRIVACY.md).
 
@@ -285,7 +285,9 @@ A channel with `mode: analog` is an analog talkgroup (0.45 and later), for DVM n
 
 - **Receive and transmit** work as on P25, as above. Calls are kept for Instant recall and the call history as their audio.
 - **Voice inversion:** `scrambler_code:` 2 to 16 inverts transmitted audio (Kenwood-style frequency inversion, the Windows console's codes) and undoes it on received calls. The card says `scrambled`. It hides speech from a casual listener only: it is not encryption. With `selectable_encryption: true`, `TX scrambled` switches to clear, and received calls then play as they arrive, as in the Windows console. Analog channels use `scrambler_code`, not `algo`: one with an `algo` set (or a code that isn't 2 to 16) receives but never transmits.
-- **Not on analog yet:** patches, alert tones, QCII pages, the channel marker, announcements, and radio commands or digital pages.
+- **Tones and announcements** (0.46 and later): alert tones, QCII pages, tone and DTMF presets, the channel marker, and announcements (WAV, spoken and the time announcement) go out on the focused analog channel as audio, as on P25. They're scrambled too while transmit is.
+- **MDC1200** (0.46 and later): set the console's **MDC1200 ID** in Settings (1 to 4 hex digits) to send it as the PTT ID on every analog transmission, at the start, the end or both. On an analog channel, the radio box's Check, Inhibit and Uninhibit send an MDC1200 radio check, stun and revive, and the page box's digital page sends an MDC1200 call alert from the console's ID. There the radio ID is the radio's MDC1200 unit, typed as its digits (`1234` is unit 1234; IDs with letters can't be typed there yet). Sidetone also listens for MDC1200 in analog calls: a PTT ID names the talker on the card and in Recent calls, and emergencies, call alerts to the console's ID and radios' acknowledgements are logged and listed in Recent calls. Not yet tried with a radio.
+- **Not on analog yet:** patches.
 
 ## Use
 

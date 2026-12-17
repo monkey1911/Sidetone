@@ -150,6 +150,10 @@ namespace Sidetone.Core
         public int? ChimeLevelDb { get; set; }
         /// <summary>Seconds between channel marker beeps (5 to 600); null is a minute.</summary>
         public int? MarkerSeconds { get; set; }
+        /// <summary>The console's MDC1200 unit ID on analog channels (1 to 4 hex digits), or null for none: no PTT ID, no call alerts.</summary>
+        public string MdcId { get; set; }
+        /// <summary>When the MDC1200 PTT ID is sent: "start", "end" or "both"; null is at the start.</summary>
+        public string MdcPttId { get; set; }
         /// <summary>The operator's tone presets (both consoles).</summary>
         public List<TonePreset> TonePresets { get; set; }
         /// <summary>The operator's DTMF presets (both consoles).</summary>

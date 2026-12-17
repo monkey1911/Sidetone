@@ -48,6 +48,8 @@ namespace Sidetone.Gui
             public bool WakeOnCall = true;
             /// <summary>Android: take PTT from key broadcasts (with the screen off); any app can send them.</summary>
             public bool PttFromBroadcasts;
+            /// <summary>The console's MDC1200 unit ID on analog channels (hex), or null for none; when its PTT ID goes out.</summary>
+            public string MdcId, MdcPttId;
             /// <summary>The codeplug's systems with channels, and whether each connects (null: no codeplug open).</summary>
             public List<(string Name, bool On)> Systems;
         }
@@ -112,6 +114,11 @@ namespace Sidetone.Gui
         private readonly TextBlock launcherState = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         public readonly TextBox MarkerSeconds = new TextBox { Width = 90, MaxLength = 3, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBlock markerSecondsHint = new TextBlock { Text = $"seconds between beeps ({DispatchConsole.MinMarkerSeconds} to {DispatchConsole.MaxMarkerSeconds})", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        public readonly TextBox MdcId = new TextBox { Width = 90, MaxLength = 4, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Left };
+        private readonly TextBlock mdcHint = new TextBlock { Text = "1 to 4 hex digits; empty for none. Sent as the PTT ID on analog channels, and as who a call alert is from.", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        /// <summary>When the PTT ID goes out, as chosen (DispatchConsole.MdcAtStart, MdcAtEnd or MdcAtBoth).</summary>
+        public string MdcAt { get; internal set; } = DispatchConsole.MdcAtStart;
+        private Tap[] mdcAtTaps;
         private readonly TextBlock seconds = new TextBlock { Text = $"seconds ({MinTxLimit} to {MaxTxLimit})", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         private readonly TextBlock overrides = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock note = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -314,6 +321,13 @@ namespace Sidetone.Gui
             WrapPanel markerRow = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
             markerRow.Children.Add(MarkerSeconds);
             markerRow.Children.Add(markerSecondsHint);
+            (string At, string Label)[] mdcChoices = { (DispatchConsole.MdcAtStart, "At the start"), (DispatchConsole.MdcAtEnd, "At the end"), (DispatchConsole.MdcAtBoth, "Both") };
+            mdcAtTaps = mdcChoices.Select(m => new Tap(m.Label, () => { MdcAt = m.At; message.Text = string.Empty; }, fontSize: 12, padX: 10, padY: 5)).ToArray();
+            WrapPanel mdcRow = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+            mdcRow.Children.Add(MdcId);
+            foreach (Tap t in mdcAtTaps)
+                mdcRow.Children.Add(t.Root);
+            mdcRow.Children.Add(mdcHint);
 
             openCodeplug = new Tap("Open another…", () => { Close(); pickCodeplug(); }, fontSize: 12, padX: 10, padY: 5);
             Grid codeplugRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -338,6 +352,7 @@ namespace Sidetone.Gui
             };
             TxLimit.TextChanged += (s, e) => message.Text = string.Empty;
             MarkerSeconds.TextChanged += (s, e) => message.Text = string.Empty;
+            MdcId.TextChanged += (s, e) => message.Text = string.Empty;
 
             cancel = new Tap("Cancel", Close, fontSize: 13, minWidth: 90, padY: 8);
             saveTap = new Tap("Save", Save, fontSize: 13, minWidth: 110, padY: 8);
@@ -377,6 +392,7 @@ namespace Sidetone.Gui
             stack.Children.Add(Field("Space and PTT", spaceRow));
             stack.Children.Add(Field("Time limit", limitRow));
             stack.Children.Add(Field("Channel marker", markerRow));
+            stack.Children.Add(Field("MDC1200 ID", mdcRow));
             stack.Children.Add(Heading("Codeplug"));
             stack.Children.Add(codeplugRow);
             stack.Children.Add(BuildSystemsRow());
@@ -523,6 +539,8 @@ namespace Sidetone.Gui
 
             TxLimit.Text = current.TxLimit.ToString();
             MarkerSeconds.Text = current.MarkerSeconds.ToString();
+            MdcId.Text = current.MdcId ?? string.Empty;
+            MdcAt = current.MdcPttId ?? DispatchConsole.MdcAtStart;
             SpaceToggle = current.SpaceToggle;
             codeplugPath.Text = codeplug ?? "No codeplug open.";
             overrides.Text = commandLine == null ? string.Empty
@@ -633,6 +651,13 @@ namespace Sidetone.Gui
                 return;
             }
 
+            string mdcText = (MdcId.Text ?? string.Empty).Trim();
+            if (mdcText.Length > 0 && !Mdc1200.TryParseUnit(mdcText, out _))
+            {
+                message.Text = "The MDC1200 ID must be 1 to 4 hex digits (not 0000 or FFFF), or empty for none.";
+                return;
+            }
+
             string device = Selected(PttDevice);
             string scaleText = Selected(Scale);
             Values v = new Values
@@ -646,6 +671,8 @@ namespace Sidetone.Gui
                 MuteButton = device == null ? null : Selected(MuteButton),
                 TxLimit = limit,
                 MarkerSeconds = marker,
+                MdcId = mdcText.Length > 0 ? mdcText.ToUpperInvariant() : null,
+                MdcPttId = MdcAt,
                 SpaceToggle = SpaceToggle,
                 Notifications = Notify,
                 ConnectionChimes = Chimes,
@@ -734,6 +761,9 @@ namespace Sidetone.Gui
             Paint(rxLevelTap, rxLevel, p);
             Paint(notifyOff, !Notify, p);
             Paint(chimeOff, !Chimes, p);
+            for (int i = 0; i < mdcAtTaps.Length; i++)
+                Paint(mdcAtTaps[i], MdcAt == new[] { DispatchConsole.MdcAtStart, DispatchConsole.MdcAtEnd, DispatchConsole.MdcAtBoth }[i], p);
+            mdcHint.Foreground = p.Dim;
             for (int i = 0; i < chimeLevelTaps.Length; i++)
                 Paint(chimeLevelTaps[i], Chimes && ChimeLevelDb == DispatchConsole.ChimeLevels[i], p);
             keyChoose.Paint(Brushes.Transparent, p.Text, p.Edge);

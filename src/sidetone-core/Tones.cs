@@ -25,6 +25,8 @@ namespace Sidetone.Core
         public const double MarkerHz = 650;
         public const double MarkerMs = 500;
         public const double MonitorAmplitude = 1845.0 / short.MaxValue;
+        /// <summary>Peak level of a tone sent as audio (analog): -17 dBFS, about the mic's speech level (-20 dBFS RMS).</summary>
+        public const double AirAmplitude = 0.14;
 
         private const int FrameMs = 20;
 
@@ -194,7 +196,10 @@ namespace Sidetone.Core
         /// <summary>
         /// Local monitor audio for the plan (phase-continuous sine at the console's alert level).
         /// </summary>
-        public IEnumerable<short[]> MonitorPcm()
+        public IEnumerable<short[]> MonitorPcm() => Pcm(MonitorAmplitude);
+
+        /// <summary>The plan as audio, tones at <paramref name="amplitude"/> (a recording's audio as it is).</summary>
+        public IEnumerable<short[]> Pcm(double amplitude)
         {
             if (audio != null)
             {
@@ -210,7 +215,7 @@ namespace Sidetone.Core
                 {
                     double step = 2 * Math.PI * hz.Value / 8000.0;   // frame value is rounded to 1 Hz; fine for monitoring
                     for (int i = 0; i < frame.Length; i++, phase += step)
-                        frame[i] = (short)(Math.Sin(phase) * MonitorAmplitude * short.MaxValue);
+                        frame[i] = (short)(Math.Sin(phase) * amplitude * short.MaxValue);
                     phase %= 2 * Math.PI;
                 }
                 yield return frame;
@@ -219,12 +224,13 @@ namespace Sidetone.Core
     } // public sealed class TonePlan
 
     /// <summary>
-    /// Transmits a tone plan on one or more talkgroups at once, one call per talkgroup, paced at 20 ms per frame.
+    /// Transmits a tone plan on one or more talkgroups at once, one call per talkgroup, paced at 20 ms per frame:
+    /// IMBE tone frames on P25, the tones as audio on analog.
     /// </summary>
     public sealed class ToneJob
     {
         private readonly TonePlan plan;
-        private readonly List<(string Name, P25Transmitter Tx)> targets;
+        private readonly List<(string Name, IVoiceTransmitter Tx)> targets;
         private readonly Action<short[]> monitor;
         private readonly CancellationTokenSource cancel = new CancellationTokenSource();
         private Thread thread;
@@ -247,7 +253,7 @@ namespace Sidetone.Core
         /// <summary>
         /// Creates a job. Transmitters must already be started (Start returned true).
         /// </summary>
-        public ToneJob(TonePlan plan, List<(string Name, P25Transmitter Tx)> started, Action<short[]> monitor)
+        public ToneJob(TonePlan plan, List<(string Name, IVoiceTransmitter Tx)> started, Action<short[]> monitor)
         {
             this.plan = plan;
             targets = started;
@@ -282,15 +288,22 @@ namespace Sidetone.Core
             {
                 int i = 0;
                 using IEnumerator<short[]> pcm = plan.MonitorPcm().GetEnumerator();
+                using IEnumerator<short[]> air = plan.Pcm(TonePlan.AirAmplitude).GetEnumerator();
                 foreach (ushort? hz in plan.Frames)
                 {
                     if (cancel.IsCancellationRequested)
                         break;
                     pcm.MoveNext();
+                    air.MoveNext();
 
-                    // silence frames go through the voice encoder (as the console does); tone frames use the table
-                    foreach ((_, P25Transmitter tx) in targets)
-                        tx.PushFrame(hz.HasValue ? null : pcm.Current, hz);
+                    // P25: silence frames go through the voice encoder (as the console does); tone frames use the table
+                    foreach ((_, IVoiceTransmitter tx) in targets)
+                    {
+                        if (tx is P25Transmitter p25)
+                            p25.PushFrame(hz.HasValue ? null : pcm.Current, hz);
+                        else
+                            tx.PushAudio((short[])air.Current.Clone());
+                    }
                     monitor?.Invoke((short[])pcm.Current.Clone());
 
                     i++;
@@ -304,7 +317,7 @@ namespace Sidetone.Core
             }
             finally
             {
-                foreach ((_, P25Transmitter tx) in targets)
+                foreach ((_, IVoiceTransmitter tx) in targets)
                     tx.Stop();
                 Finished?.Invoke(this);
             }

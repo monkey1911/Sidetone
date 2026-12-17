@@ -1124,6 +1124,8 @@ namespace Sidetone.Gui
                 Scale = appSettings.UiScale,
                 TxLimit = StartupChoices.TxLimit(null, appSettings, currentCodeplug),
                 MarkerSeconds = appSettings.MarkerSeconds ?? DispatchConsole.DefaultMarkerSeconds,
+                MdcId = appSettings.MdcId,
+                MdcPttId = appSettings.MdcPttId,
                 SpaceToggle = appSettings.SpaceToggle,
                 Notifications = appSettings.Notifications != false,
                 ConnectionChimes = appSettings.ConnectionChimes != false,
@@ -1192,6 +1194,8 @@ namespace Sidetone.Gui
                 s.ConnectionChimes = v.ConnectionChimes ? null : false;
                 s.ChimeLevelDb = v.ChimeLevelDb == 0 ? null : v.ChimeLevelDb;
                 s.MarkerSeconds = v.MarkerSeconds == DispatchConsole.DefaultMarkerSeconds ? null : v.MarkerSeconds;
+                s.MdcId = v.MdcId;
+                s.MdcPttId = v.MdcPttId == DispatchConsole.MdcAtStart ? null : v.MdcPttId;
                 VoiceProcessing d = VoiceProcessing.MicDefault;
                 s.MicLowCut = v.LowCut == d.LowCut ? null : v.LowCut;
                 s.MicAutoLevel = v.AutoLevel == d.AutoLevel ? null : v.AutoLevel;

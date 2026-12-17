@@ -56,6 +56,8 @@ namespace Sidetone.Core
         public int Scrambler;
         /// <summary>A channel Sidetone can listen to and transmit on (P25, DMR, NXDN or analog).</summary>
         public bool IsVoice => IsP25 || IsDmr || IsNxdn || IsAnalog;
+        /// <summary>Tones, the marker and announcements go out here: IMBE tone frames on P25, audio on analog.</summary>
+        public bool SendsTones => IsP25 || IsAnalog;
         /// <summary>The mode's name for messages: "P25", "DMR", "NXDN", "analog", or the codeplug's for one not supported.</summary>
         public string ModeName => IsP25 ? "P25" : IsDmr ? "DMR" : IsNxdn ? "NXDN" : IsAnalog ? "analog" : Cfg.Mode;
         /// <summary>The codec this channel's calls are kept in.</summary>
@@ -780,6 +782,8 @@ namespace Sidetone.Core
                               : c.IsAnalog ? new AnalogVoiceReceiver(c.Tg, () => c.TxSecure ? c.Scrambler : 0)     // as the Windows console: undone while transmit scrambles
                               : new P25VoiceReceiver(c.Tg, link.Keys);
             rx.Clock = () => UtcNow;
+            if (rx is AnalogVoiceReceiver analogRx)
+                analogRx.Mdc += p => OnMdc(c, p);
             rx.Status += s => { if (!s.StartsWith("CALL ")) AddLog($"{c.Cfg.Name}: {s}"); };
             rx.KeyNeeded += (alg, kid) => link.Peer?.RequestKey(alg, kid);
             rx.DescribeSource = aliases.Describe;
@@ -974,6 +978,8 @@ namespace Sidetone.Core
                                 : c.IsNxdn ? new NxdnTransmitter(c.Link, c.Link.Keys, NxdnRid(c.Link), c.Tg, c.Ran, c.TxSecure ? c.NxdnCipher : (byte)0, c.KeyId)
                                 : c.IsAnalog ? new AnalogTransmitter(c.Link, c.Link.ConsoleRid, c.Tg, c.TxSecure ? c.Scrambler : 0)
                                 : new P25Transmitter(c.Link.Sink, c.Link.Keys, c.Link.ConsoleRid, c.Tg, c.ActiveTxAlg, c.ActiveKeyId);
+            if (t is AnalogTransmitter analog)
+                AddPttId(analog);
             if (!t.Start(out string error))
             {
                 if (c.TxSecure && KeyStore.IsSupported(c.KeyRequestAlg))
@@ -1685,6 +1691,8 @@ namespace Sidetone.Core
         public string SendRadioCommand(int action, uint rid)
         {
             (string label, ExtendedFunction fn) = RadioActions[action];
+            if (chans[cursor].IsAnalog)
+                return SendMdcCommand(chans[cursor], label, fn, rid);
             if (chans[cursor].IsVoice && !chans[cursor].IsP25)
                 return $"radio commands over {chans[cursor].ModeName} aren't supported yet; focus a P25 channel to send one";
             FneLink link = CommandLink;
@@ -1706,6 +1714,8 @@ namespace Sidetone.Core
         /// </summary>
         public string SendDigitalPage(uint rid)
         {
+            if (chans[cursor].IsAnalog)
+                return SendMdcCallAlert(chans[cursor], rid);
             if (chans[cursor].IsVoice && !chans[cursor].IsP25)
                 return $"digital pages over {chans[cursor].ModeName} aren't supported yet; focus a P25 channel to send one";
             FneLink link = CommandLink;
@@ -1733,8 +1743,8 @@ namespace Sidetone.Core
         {
             Chan c = chans.Count == 0 ? null : chans[cursor];
             why = c == null ? "no channels to send on"
-                : c.IsVoice && !c.IsP25 ? $"{c.Cfg.Name}: tones and announcements aren't sent on {c.ModeName} channels yet"
-                : !c.IsP25 ? $"{c.Cfg.Name}: can't transmit on a {c.Cfg.Mode} channel"
+                : c.IsVoice && !c.SendsTones ? $"{c.Cfg.Name}: tones and announcements aren't sent on {c.ModeName} channels yet"
+                : !c.SendsTones ? $"{c.Cfg.Name}: can't transmit on a {c.Cfg.Mode} channel"
                 : c.Cfg.RxOnly ? $"{c.Cfg.Name}: receive-only channel"
                 : c.TxConfigError != null ? $"{c.Cfg.Name}: not transmitting: {c.TxConfigError}"
                 : links.Count > 1 && !c.Link.CanSend ? $"{c.Cfg.Name}: its system isn't connected yet"
@@ -1921,7 +1931,7 @@ namespace Sidetone.Core
 
         internal void SendTone(TonePlan plan, List<Chan> targets, bool quiet)
         {
-            List<(string, P25Transmitter)> started = new List<(string, P25Transmitter)>();
+            List<(string, IVoiceTransmitter)> started = new List<(string, IVoiceTransmitter)>();
             HashSet<Chan> sending = new HashSet<Chan>();
             foreach (Chan c in targets)
             {
@@ -1934,7 +1944,8 @@ namespace Sidetone.Core
                         AddLog($"{c.Cfg.Name}: no {plan.Name}: {tgWhy}");
                     continue;
                 }
-                P25Transmitter t = new P25Transmitter(c.Link.Sink, c.Link.Keys, c.Link.ConsoleRid, c.Tg, c.ActiveTxAlg, c.ActiveKeyId);
+                IVoiceTransmitter t = c.IsAnalog ? new AnalogTransmitter(c.Link, c.Link.ConsoleRid, c.Tg, c.TxSecure ? c.Scrambler : 0)
+                                    : new P25Transmitter(c.Link.Sink, c.Link.Keys, c.Link.ConsoleRid, c.Tg, c.ActiveTxAlg, c.ActiveKeyId);
                 if (t.Start(out string error))
                 {
                     started.Add((c.Cfg.Name, t));

@@ -252,6 +252,7 @@ namespace Sidetone.Cli
 
                 // 19d1. NXDN and analog: receive, transmit (clear, AES, scrambled), recall, recording and history
                 NxdnAnalogTests(tmp);
+                MdcTests(tmp);
 
                 // 19d2. P25 channels whose encryption settings are unusable never transmit
                 BadEncryptionTests(tmp);
@@ -1759,7 +1760,7 @@ B: MSC=10
             P25Transmitter secureTx = new P25Transmitter(secureSink, keys, rid, 500, P25Defines.P25_ALGO_AES, TestKeyId);
             Check(clearTx.Start(out _) && secureTx.Start(out _), "tone transmitters start on both talkgroups");
             int monitored = 0;
-            ToneJob job = new ToneJob(a1, new List<(string, P25Transmitter)> { ("Calling", clearTx), ("Secure", secureTx) }, _ => monitored++);
+            ToneJob job = new ToneJob(a1, new List<(string, IVoiceTransmitter)> { ("Calling", clearTx), ("Secure", secureTx) }, _ => monitored++);
             job.Start(realTime: false);
 
             int ldus = a1.Frames.Length / 9;
@@ -2270,7 +2271,7 @@ zones:
             CaptureSink annSink = new CaptureSink(new CliPeer(aOffline, new KeyStore(), verbose: false));
             P25Transmitter annTx = new P25Transmitter(annSink, new KeyStore(), 9000001, 504, P25Defines.P25_ALGO_UNENCRYPT, 0);
             annTx.Start(out _);
-            new ToneJob(speechPlan, new List<(string, P25Transmitter)> { ("Calling", annTx) }, null).Start(realTime: false);
+            new ToneJob(speechPlan, new List<(string, IVoiceTransmitter)> { ("Calling", annTx) }, null).Start(realTime: false);
             List<byte[]> annHeard = RoundTrip(annSink, 504, 9000001, new KeyStore(), out _);
             MBEDecoder annDec = new MBEDecoder(MBE_MODE.IMBE_88BIT);
             List<short> annPcm = new List<short>();

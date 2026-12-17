@@ -342,15 +342,15 @@ zones:
                 jc.OnTrafficRejected(jA.Link, Codeplug.ChannelMode.Analog, jA.Tg, 0);
                 Check(nStill && nStopped && aStill && !jc.Transmitting, "NXDN and analog: the FNE rejecting the call stops it, for its own mode and talkgroup only");
 
-                // not on these modes yet: patches, tones, radio commands, each with a plain reason; bad settings refuse
+                // not on NXDN yet: patches, tones, radio commands, each with a plain reason; bad settings refuse
                 jc.SetFocus(jc.chans.FindIndex(c => c.Cfg.Name == "N Clear"));
                 string toneWhy = jc.ToneBlocker(), cmdWhy = jc.SendRadioCommand(0, 1234);
-                jc.SetFocus(jc.chans.FindIndex(c => c.Cfg.Name == "A Clear"));
+                jc.SetFocus(jc.chans.FindIndex(c => c.Cfg.Name == "A Clear"));     // analog pages are MDC1200 call alerts, from the console's own MDC1200 ID
                 string pageWhy = jc.SendDigitalPage(1234);
                 string badWhy = jc.StartTx(Ch(jc, "A Bad"));
                 Check(!DispatchConsole.CanPatch(jN) && toneWhy != null && toneWhy.Contains("aren't sent on NXDN") && cmdWhy.Contains("over NXDN aren't supported") &&
-                      pageWhy.Contains("over analog aren't supported") && badWhy != null && badWhy.Contains("scrambler_code") && !jc.Transmitting,
-                      $"NXDN and analog: patches, tones and radio commands aren't on these modes yet and say so; bad settings refuse transmit ({toneWhy}; {badWhy})");
+                      pageWhy.Contains("MDC1200 ID") && badWhy != null && badWhy.Contains("scrambler_code") && !jc.Transmitting,
+                      $"NXDN: patches, tones and radio commands aren't on it yet and say so; an analog call alert needs an MDC1200 ID; bad settings refuse transmit ({toneWhy}; {badWhy})");
                 jc.Shutdown();
             }
             finally

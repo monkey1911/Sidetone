@@ -526,6 +526,22 @@ namespace Sidetone.Gui
             Check(markerShown && markerRefused && markerKept && c.Settings?.MarkerSeconds == null && c.MarkerInterval == TimeSpan.FromMinutes(1),
                   "Settings: the channel marker's interval is a minute by default, refused outside 5 to 600 s, and kept");
             Press(PhysicalKey.Comma, RawInputModifiers.Control);
+            bool mdcEmpty = set.MdcId.Text == string.Empty && set.MdcAt == DispatchConsole.MdcAtStart;
+            set.MdcId.Text = "12G4";
+            set.Save();
+            bool mdcRefused = set.IsOpen && set.Message.Contains("MDC1200");
+            set.MdcId.Text = "12ab";
+            set.MdcAt = DispatchConsole.MdcAtBoth;
+            set.Save();
+            bool mdcKept = !set.IsOpen && c.Settings?.MdcId == "12AB" && c.MdcUnit == 0x12AB && c.MdcPttId == DispatchConsole.MdcAtBoth;
+            Press(PhysicalKey.Comma, RawInputModifiers.Control);
+            bool mdcShown = set.MdcId.Text == "12AB" && set.MdcAt == DispatchConsole.MdcAtBoth;
+            set.MdcId.Text = string.Empty;
+            set.MdcAt = DispatchConsole.MdcAtStart;
+            set.Save();
+            Check(mdcEmpty && mdcRefused && mdcKept && mdcShown && c.Settings?.MdcId == null && c.Settings?.MdcPttId == null && c.MdcUnit == 0,
+                  "Settings: the MDC1200 ID is empty by default, refused unless hex, kept with when the PTT ID goes out, and cleared");
+            Press(PhysicalKey.Comma, RawInputModifiers.Control);
             bool chimesShownOn = set.IsOpen && set.Chimes;
             set.PressChimes(false);
             set.Save();
