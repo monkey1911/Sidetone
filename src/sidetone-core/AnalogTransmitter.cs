@@ -30,8 +30,24 @@ namespace Sidetone.Core
         public uint StreamId { get; private set; }
         public DateTime StartedAt { get; private set; }
         public int FramesSent => framesSent;
-        /// <summary>Frames handed over but not on the network yet (the call drops what waits over 250 ms).</summary>
-        public int Queued => framesSent - framesOut;
+        /// <summary>
+        /// Frames handed over but not on the network yet. The call drops what waits over 250 ms without saying so,
+        /// so only frames handed over within that time count: anything older has gone out or been dropped.
+        /// </summary>
+        public int Queued
+        {
+            get
+            {
+                lock (pushedAt)
+                {
+                    long old = Environment.TickCount64 - 250;
+                    while (pushedAt.Count > 0 && pushedAt.Peek() < old)
+                        pushedAt.Dequeue();
+                    return Math.Min(pushedAt.Count, framesSent - framesOut);
+                }
+            }
+        }
+        private readonly Queue<long> pushedAt = new Queue<long>();
         /// <summary>Why the transmission stopped by itself (the network failed), or null.</summary>
         public string Failure { get; private set; }
 
@@ -115,6 +131,8 @@ namespace Sidetone.Core
             {
                 ClearFrame?.Invoke(AnalogVoiceReceiver.Encode(samples));
                 c.Process(samples);
+                lock (pushedAt)
+                    pushedAt.Enqueue(Environment.TickCount64);
                 framesSent++;
             }
             catch (InvalidOperationException ex)
